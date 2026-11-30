@@ -1,0 +1,305 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { Download, Filter, RefreshCw, Search, ShieldAlert, WifiOff } from 'lucide-react';
+import { apiFetch, API_BASE } from '@/lib/api';
+import { usePortal } from '@/context/PortalContext';
+import { t } from '@/lib/i18n';
+import { StatusBadge } from '@/components/StatusBadge';
+import { RecordCaptureDrawer } from '@/components/views/RecordCaptureDrawer';
+import { getOfflineCache, removeOfflineQueueItem, setOfflineCache } from '@/lib/offlineStore';
+
+export function RegisterView() {
+  const { lang, activeRole, isOnline, offlineQueue, syncOfflineQueue, refreshOfflineQueue } =
+    usePortal();
+  const [records, setRecords] = useState<any[]>([]);
+  const [summary, setSummary] = useState<any>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [actorFilter, setActorFilter] = useState('');
+  const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
+  const [statementLoading, setStatementLoading] = useState(false);
+
+  const loadRegister = useCallback(async () => {
+    const cacheKey = `register:${activeRole}`;
+    if (!isOnline) {
+      const cached = await getOfflineCache<any>(cacheKey);
+      if (cached?.value) {
+        setRecords(cached.value.records || []);
+        setSummary(cached.value.summary || null);
+      }
+      return;
+    }
+
+    const params = new URLSearchParams();
+    if (statusFilter) params.set('status', statusFilter);
+    if (actorFilter) params.set('actor', actorFilter);
+    if (search) params.set('search', search);
+
+    const res = await apiFetch<any>(`/api/registers?${params.toString()}`);
+    setRecords(res.records || []);
+    setSummary(res.summary || null);
+    if (!statusFilter && !actorFilter && !search) {
+      await setOfflineCache(cacheKey, res);
+    }
+  }, [activeRole, actorFilter, isOnline, search, statusFilter]);
+
+  useEffect(() => {
+    loadRegister();
+  }, [loadRegister]);
+
+  const handleDownloadStatement = async () => {
+    const firstBranchId = records[0]?.branch_id;
+    if (!firstBranchId) return;
+    setStatementLoading(true);
+    try {
+      const res = await apiFetch<{ job: any }>('/api/admin/reports', {
+        method: 'POST',
+        body: JSON.stringify({
+          reportType: 'BRANCH_STATEMENT',
+          format: 'PDF',
+          params: { branchId: firstBranchId, asOf: new Date().toISOString() },
+          processImmediately: true,
+        }),
+      });
+      if (res.job?.download_token) {
+        window.open(`${API_BASE}/api/admin/reports/download/${res.job.download_token}`, '_blank');
+      }
+    } finally {
+      setStatementLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Offline Sync & Conflict Needs Review Panel */}
+      {offlineQueue.length > 0 && (
+        <div className="premium-card p-4 border-amber-300 bg-amber-50/70 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs font-extrabold text-amber-950 flex items-center gap-2">
+              <WifiOff className="w-4 h-4 text-amber-700" />
+              Offline Queue ({offlineQueue.length} item{offlineQueue.length > 1 ? 's' : ''})
+            </div>
+            <button
+              type="button"
+              disabled={!isOnline}
+              onClick={async () => {
+                await syncOfflineQueue();
+                await loadRegister();
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-800 text-white text-xs font-bold disabled:opacity-50"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Sync All Now
+            </button>
+          </div>
+          <div className="space-y-2">
+            {offlineQueue.map((q) => (
+              <div
+                key={q.localQueueId}
+                className="flex flex-wrap items-center justify-between gap-2 bg-white rounded-xl p-3 border border-amber-200 text-xs"
+              >
+                <div>
+                  <span className="mono-code font-bold text-slate-900">{q.recordCode}</span>{' '}
+                  <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold ml-1">
+                    {q.status}
+                  </span>
+                  {q.errorMessage && (
+                    <span className="text-rose-700 ml-2 font-medium">{q.errorMessage}</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {q.status === 'NEEDS_REVIEW' && isOnline && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await syncOfflineQueue([q.localQueueId]);
+                        await loadRegister();
+                      }}
+                      className="px-3 py-1 rounded-lg bg-blue-700 text-white font-bold"
+                    >
+                      Force Submit Over Conflict
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await removeOfflineQueueItem(q.localQueueId);
+                      await refreshOfflineQueue();
+                    }}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600"
+                  >
+                    Discard
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Filter Bar */}
+      <div className="premium-card p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 flex-1">
+          <div className="relative min-w-[230px] flex-1 max-w-sm">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search record code, RBI parameter, branch..."
+              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs font-medium"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <Filter className="w-3.5 h-3.5 text-slate-400" />
+            <select
+              aria-label="Filter by lifecycle status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
+            >
+              <option value="">All Lifecycle Statuses</option>
+              <option value="NOT_CAPTURED">Not Captured</option>
+              <option value="PENDING_RO_CHECK">Pending RO Check</option>
+              <option value="ACCEPTED">Accepted</option>
+              <option value="ACCEPTED_WITH_OBSERVATION">Accepted w/ Observation</option>
+              <option value="RETURNED_TO_BRANCH">Returned to Branch</option>
+              <option value="REFERRED_TO_RO">Referred to RO</option>
+              <option value="WITHDRAWN">Withdrawn</option>
+            </select>
+
+            <select
+              aria-label="Filter by who needs to act"
+              value={actorFilter}
+              onChange={(e) => setActorFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
+            >
+              <option value="">Who Needs to Act (All)</option>
+              <option value="BRANCH">Branch Action Needed ({summary?.action_branch ?? 0})</option>
+              <option value="RO">RO Check Pending ({summary?.action_ro ?? 0})</option>
+              <option value="HO">HO Escalations ({summary?.action_ho ?? 0})</option>
+            </select>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          disabled={!isOnline || statementLoading || records.length === 0}
+          onClick={handleDownloadStatement}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50"
+        >
+          <Download className="w-3.5 h-3.5" />
+          {statementLoading ? 'Generating PDF...' : 'Branch Statement (PDF)'}
+        </button>
+      </div>
+
+      {/* Register Table */}
+      <div className="premium-card overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 bg-slate-50/50">
+                <th className="py-3 px-5">Record Code & Branch</th>
+                <th className="py-3 px-4">RBI Parameter</th>
+                <th className="py-3 px-4">Lifecycle Status</th>
+                <th className="py-3 px-4">Version / Flags</th>
+                <th className="py-3 px-4">Refresh / SLA</th>
+                <th className="py-3 px-5 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {records.map((r) => (
+                <tr key={r.id} className="hover:bg-blue-50/30 transition">
+                  <td className="py-3.5 px-5">
+                    <div className="mono-code text-xs font-bold text-blue-800">{r.record_code}</div>
+                    <div className="text-xs text-slate-600 mt-0.5">
+                      {r.branch_code} • {lang === 'hi' && r.branch_name_hi ? r.branch_name_hi : r.branch_name}
+                    </div>
+                  </td>
+                  <td className="py-3.5 px-4 max-w-xs">
+                    <div className="text-xs font-bold text-slate-900">
+                      {lang === 'hi' && r.parameter_title_hi ? r.parameter_title_hi : r.parameter_title}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2">
+                      <span>{r.category}</span>
+                      {r.is_critical && (
+                        <span className="px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
+                          CRITICAL
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="py-3.5 px-4">
+                    <StatusBadge status={r.lifecycle_status} lang={lang} />
+                    {r.lifecycle_status === 'RETURNED_TO_BRANCH' && r.last_decision_comment && (
+                      <div className="text-[11px] text-rose-700 mt-1 line-clamp-1 max-w-[220px]">
+                        RO: {r.last_decision_comment}
+                      </div>
+                    )}
+                  </td>
+                  <td className="py-3.5 px-4 text-xs">
+                    <div className="mono-code font-semibold text-slate-800">
+                      v{r.latest_version_number || 0} ({r.latest_response_type || '—'})
+                    </div>
+                    {r.latest_flag_count > 0 && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 mt-0.5">
+                        <ShieldAlert className="w-3 h-3" /> {r.latest_flag_count} evidence flag(s)
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-3.5 px-4 text-xs space-y-1">
+                    {r.due_for_refresh && (
+                      <span className="inline-block px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">
+                        {t(lang, 'dueForRefresh')}
+                      </span>
+                    )}
+                    {r.ro_sla_breached && (
+                      <span className="inline-block px-2 py-0.5 rounded bg-rose-100 text-rose-900 font-bold text-[10px] ml-1">
+                        {t(lang, 'slaBreached')}
+                      </span>
+                    )}
+                    {r.return_count_90d >= 3 && (
+                      <span className="inline-block px-2 py-0.5 rounded bg-rose-700 text-white font-bold text-[10px] ml-1">
+                        {r.return_count_90d}x Returns (90d)
+                      </span>
+                    )}
+                    {!r.due_for_refresh && !r.ro_sla_breached && r.return_count_90d < 3 && (
+                      <span className="text-slate-400">On track</span>
+                    )}
+                  </td>
+                  <td className="py-3.5 px-5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRecordId(r.id)}
+                      className="px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold"
+                    >
+                      {['BRANCH_USER', 'SYSTEM_ADMIN'].includes(activeRole)
+                        ? t(lang, 'captureEvidence')
+                        : 'Open Record'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {records.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-sm text-slate-400">
+                    No compliance records match current filter criteria.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {selectedRecordId && (
+        <RecordCaptureDrawer
+          recordId={selectedRecordId}
+          onClose={() => setSelectedRecordId(null)}
+          onUpdated={loadRegister}
+        />
+      )}
+    </div>
+  );
+}

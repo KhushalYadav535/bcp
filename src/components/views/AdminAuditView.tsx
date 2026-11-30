@@ -1,0 +1,617 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  Download,
+  Play,
+  ShieldCheck,
+  Smartphone,
+  Upload,
+  UserX,
+} from 'lucide-react';
+import { apiFetch, API_BASE } from '@/lib/api';
+import { usePortal } from '@/context/PortalContext';
+import { t } from '@/lib/i18n';
+
+export function AdminAuditView() {
+  const { lang, activeRole } = usePortal();
+  const [subTab, setSubTab] = useState<
+    'AUDIT' | 'USERS' | 'BRANCHES' | 'DEVICES' | 'SETTINGS' | 'EXIT_EXPORTS'
+  >('AUDIT');
+  const [logs, setLogs] = useState<any[]>([]);
+  const [chainStatus, setChainStatus] = useState<any>(null);
+  const [users, setUsers] = useState<any[]>([]);
+  const [branches, setBranches] = useState<any[]>([]);
+  const [devices, setDevices] = useState<any[]>([]);
+  const [activeSettings, setActiveSettings] = useState<any>(null);
+  const [exitExports, setExitExports] = useState<any[]>([]);
+  const [exitReason, setExitReason] = useState('');
+  const [settingsJson, setSettingsJson] = useState('');
+  const [settingsSummary, setSettingsSummary] = useState('');
+  const [csvResult, setCsvResult] = useState<any>(null);
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+
+  const loadData = useCallback(async () => {
+    const [logsRes, verifyRes, usersRes, brRes, devRes, setRes, eeRes] = await Promise.all([
+      apiFetch<any>('/api/admin/audit/logs'),
+      apiFetch<any>('/api/admin/audit/verify'),
+      apiFetch<any>('/api/admin/users'),
+      apiFetch<any>('/api/admin/branches'),
+      apiFetch<any>('/api/auth/devices'),
+      apiFetch<any>('/api/admin/settings'),
+      apiFetch<any>('/api/admin/exit-exports').catch(() => ({ exitExports: [] })),
+    ]);
+    setLogs(logsRes.logs || []);
+    setChainStatus(verifyRes);
+    setUsers(usersRes.users || []);
+    setBranches(brRes.branches || []);
+    setDevices(devRes.devices || []);
+    setActiveSettings(setRes.active);
+    setExitExports(eeRes.exitExports || []);
+    if (setRes.active && !settingsJson) {
+      setSettingsJson(JSON.stringify(setRes.active.settings, null, 2));
+    }
+  }, [settingsJson]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const isAdmin = activeRole === 'SYSTEM_ADMIN';
+  const token = typeof window !== 'undefined' ? localStorage.getItem('bcp_token') || '' : '';
+
+  const handleVerifyChain = async () => {
+    const res = await apiFetch<any>('/api/admin/audit/verify');
+    setChainStatus(res);
+    setMsg(
+      res.valid
+        ? `Hash chain verified intact (${res.totalEntries} immutable audit entries)!`
+        : `Chain mismatch at entry ${res.brokenAtId}`
+    );
+  };
+
+  const handleRunJobs = async () => {
+    const res = await apiFetch<any>('/api/admin/jobs/run', { method: 'POST' });
+    setMsg(`Housekeeping completed: ${JSON.stringify(res.summary)}`);
+    await loadData();
+  };
+
+  const handleToggleUser = async (u: any) => {
+    const res = await apiFetch<any>(`/api/admin/users/${u.id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isActive: !u.is_active }),
+    });
+    setMsg(
+      `User ${u.employee_code} ${!u.is_active ? 'enabled' : 'disabled'} (revoked ${
+        res.revokedSessions
+      } active session(s) immediately).`
+    );
+    await loadData();
+  };
+
+  const handleUsersCsvUpload = async (file: File) => {
+    setErr('');
+    const form = new FormData();
+    form.append('file', file);
+    const res = await apiFetch<any>('/api/admin/users/import.csv', {
+      method: 'POST',
+      body: form,
+    });
+    setCsvResult(res);
+    setMsg(`Users CSV processed: ${res.appliedCount} applied, ${res.errorCount} errors.`);
+    await loadData();
+  };
+
+  const handleBranchesCsvUpload = async (file: File) => {
+    setErr('');
+    const form = new FormData();
+    form.append('file', file);
+    const res = await apiFetch<any>('/api/admin/branches/import.csv', {
+      method: 'POST',
+      body: form,
+    });
+    setMsg(`Branches CSV processed: ${res.appliedCount} applied & registers auto-synced.`);
+    await loadData();
+  };
+
+  const handleSubmitSettingsDraft = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr('');
+    try {
+      const parsed = JSON.parse(settingsJson);
+      await apiFetch('/api/admin/settings/draft', {
+        method: 'POST',
+        body: JSON.stringify({
+          settings: parsed,
+          changeSummary: settingsSummary || 'Proposed settings update',
+          submitForApproval: true,
+        }),
+      });
+      setMsg('Settings draft submitted for HO Approver maker-checker approval.');
+      setSettingsSummary('');
+      await loadData();
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {msg && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
+          {msg}
+        </div>
+      )}
+      {err && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold">
+          {err}
+        </div>
+      )}
+
+      {/* Sub Tabs */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            ['AUDIT', 'Hash-Chained Audit Trail'],
+            ['USERS', 'Users & CSV Bulk Import'],
+            ['BRANCHES', 'Branch Master & CSV'],
+            ['DEVICES', 'Bound Devices'],
+            ['SETTINGS', 'Maker-Checker Settings'],
+            ['EXIT_EXPORTS', 'Exit Export (Dual Auth)'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setSubTab(id)}
+            className={`px-4 py-2 rounded-xl text-xs font-bold border transition ${
+              subTab === id
+                ? 'bg-blue-700 text-white border-blue-700'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {subTab === 'AUDIT' && (
+        <div className="space-y-4">
+          <div className="premium-card p-5 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                  chainStatus?.valid ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                }`}
+              >
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-sm font-extrabold text-slate-900">
+                  {chainStatus?.valid ? t(lang, 'chainValid') : 'Hash Chain Verification Pending'}
+                </div>
+                <div className="text-xs text-slate-500 mono-code">
+                  Entries: {chainStatus?.totalEntries ?? 0} • Tip Hash:{' '}
+                  {chainStatus?.lastHash ? `${chainStatus.lastHash.slice(0, 22)}...` : '—'}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleVerifyChain}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" /> {t(lang, 'verifyChain')}
+              </button>
+              <button
+                type="button"
+                onClick={handleRunJobs}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700"
+              >
+                <Play className="w-3.5 h-3.5" /> Run SLA/Reminder Jobs
+              </button>
+              <a
+                href={`${API_BASE}/api/admin/audit/export.csv?token=${encodeURIComponent(token)}`}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700"
+              >
+                <Download className="w-3.5 h-3.5" /> CSV
+              </a>
+              <a
+                href={`${API_BASE}/api/admin/audit/export.syslog?token=${encodeURIComponent(token)}`}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700"
+              >
+                <Download className="w-3.5 h-3.5" /> Syslog (SIEM)
+              </a>
+            </div>
+          </div>
+
+          <div className="premium-card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500 bg-slate-50/50">
+                    <th className="py-3 px-4">#</th>
+                    <th className="py-3 px-4">Timestamp</th>
+                    <th className="py-3 px-4">Actor</th>
+                    <th className="py-3 px-4">Action & Entity</th>
+                    <th className="py-3 px-4">Entry SHA-256 Hash</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {logs.slice(0, 60).map((l) => (
+                    <tr key={l.id}>
+                      <td className="py-2.5 px-4 mono-code text-slate-500">{l.id}</td>
+                      <td className="py-2.5 px-4 text-slate-600">
+                        {new Date(l.created_at).toLocaleString()}
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <span className="font-semibold text-slate-800">{l.actor_name || 'SYSTEM'}</span>
+                        <span className="text-slate-400 ml-1">({l.actor_role || 'JOB'})</span>
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <span className="mono-code font-bold text-blue-800">{l.action}</span>{' '}
+                        <span className="text-slate-500">{l.entity_type}</span>
+                      </td>
+                      <td className="py-2.5 px-4 mono-code text-[11px] text-slate-600">
+                        {l.entry_hash.slice(0, 20)}...
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {subTab === 'USERS' && (
+        <div className="space-y-4">
+          {isAdmin && (
+            <div className="premium-card p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-extrabold text-slate-900">
+                  CSV Bulk User Upload (Valid rows applied; downloadable error CSV for invalid rows)
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Columns: employee_code,full_name,email,phone,role,scope_type,scope_code,valid_from,valid_to
+                </div>
+              </div>
+              <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-700 text-white text-xs font-bold cursor-pointer">
+                <Upload className="w-3.5 h-3.5" /> Upload Users CSV
+                <input
+                  type="file"
+                  accept=".csv"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleUsersCsvUpload(f);
+                  }}
+                />
+              </label>
+            </div>
+          )}
+
+          {csvResult?.errorCsv && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between text-xs">
+              <span>{csvResult.errorCount} CSV row(s) had errors.</span>
+              <a
+                download="user-import-errors.csv"
+                href={`data:text/csv;charset=utf-8,${encodeURIComponent(csvResult.errorCsv)}`}
+                className="px-3 py-1 rounded-lg bg-amber-800 text-white font-bold"
+              >
+                Download Error CSV
+              </a>
+            </div>
+          )}
+
+          <div className="premium-card overflow-hidden">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500 bg-slate-50">
+                  <th className="py-3 px-4">Employee</th>
+                  <th className="py-3 px-4">Roles & Scopes</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Session Security</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {users.map((u) => (
+                  <tr key={u.id}>
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-slate-900">
+                        {u.employee_code} — {u.full_name}
+                      </div>
+                      <div className="text-slate-500">{u.email}</div>
+                    </td>
+                    <td className="py-3 px-4 space-y-1">
+                      {(u.roles || []).map((r: any) => (
+                        <div key={r.id} className="inline-block mr-1.5 px-2 py-0.5 rounded bg-blue-50 text-blue-800 font-semibold">
+                          {r.role} ({r.branchCode || r.regionCode || 'BANK'})
+                        </div>
+                      ))}
+                    </td>
+                    <td className="py-3 px-4">
+                      <span
+                        className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                          u.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                        }`}
+                      >
+                        {u.is_active ? 'ACTIVE' : 'DISABLED'}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleUser(u)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold hover:bg-rose-50"
+                        >
+                          <UserX className="w-3.5 h-3.5" />
+                          {u.is_active ? 'Disable & Revoke Sessions' : 'Enable User'}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {subTab === 'BRANCHES' && (
+        <div className="space-y-4">
+          {isAdmin && (
+            <div className="premium-card p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-extrabold text-slate-900">
+                  Branch Master CSV Import (Auto-creates applicable compliance records)
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Columns: code,name,region_code,address,city,state,pincode,latitude,longitude,category,has_locker,has_currency_chest,has_atm
+                </div>
+              </div>
+              <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-700 text-white text-xs font-bold cursor-pointer">
+                <Upload className="w-3.5 h-3.5" /> Import Branches CSV
+                <input
+                  type="file"
+                  accept=".csv"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleBranchesCsvUpload(f);
+                  }}
+                />
+              </label>
+            </div>
+          )}
+          <div className="premium-card overflow-hidden">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500 bg-slate-50">
+                  <th className="py-3 px-4">Code & Name</th>
+                  <th className="py-3 px-4">Region</th>
+                  <th className="py-3 px-4">Coordinates</th>
+                  <th className="py-3 px-4">Attributes</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {branches.map((b) => (
+                  <tr key={b.id}>
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-slate-900">
+                        {b.code} — {b.name}
+                      </div>
+                      <div className="text-slate-500">{b.address}</div>
+                    </td>
+                    <td className="py-3 px-4">{b.region_name}</td>
+                    <td className="py-3 px-4 mono-code">
+                      {b.latitude.toFixed(4)}, {b.longitude.toFixed(4)}
+                    </td>
+                    <td className="py-3 px-4 mono-code text-[11px]">
+                      {b.category} • {JSON.stringify(b.attributes)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {subTab === 'DEVICES' && (
+        <div className="premium-card overflow-hidden">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500 bg-slate-50">
+                <th className="py-3 px-4">User</th>
+                <th className="py-3 px-4">Device & Fingerprint</th>
+                <th className="py-3 px-4">Trust Status</th>
+                <th className="py-3 px-4 text-right">Revoke</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {devices.map((d) => (
+                <tr key={d.id}>
+                  <td className="py-3 px-4 font-bold text-slate-900">
+                    {d.employee_code} — {d.full_name}
+                  </td>
+                  <td className="py-3 px-4">
+                    <div className="font-semibold flex items-center gap-1.5">
+                      <Smartphone className="w-3.5 h-3.5 text-slate-400" /> {d.device_name} ({d.platform})
+                    </div>
+                    <div className="mono-code text-[11px] text-slate-500">{d.device_fingerprint}</div>
+                  </td>
+                  <td className="py-3 px-4">
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                        d.is_revoked
+                          ? 'bg-rose-100 text-rose-800'
+                          : d.is_trusted
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {d.is_revoked ? 'REVOKED' : d.is_trusted ? 'TRUSTED' : 'UNVERIFIED'}
+                    </span>
+                  </td>
+                  <td className="py-3 px-4 text-right">
+                    {!d.is_revoked && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await apiFetch(`/api/auth/devices/${d.id}/revoke`, { method: 'POST' });
+                          setMsg('Device revoked & sessions invalidated immediately.');
+                          await loadData();
+                        }}
+                        className="px-3 py-1 rounded-lg border border-rose-200 text-rose-700 font-bold"
+                      >
+                        Revoke Device
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {subTab === 'SETTINGS' && (
+        <form onSubmit={handleSubmitSettingsDraft} className="premium-card p-6 space-y-4">
+          <div>
+            <h3 className="text-sm font-extrabold text-slate-900">
+              System Configuration (Active v{activeSettings?.version_number || 1}) — Maker-Checker Governed
+            </h3>
+            <p className="text-xs text-slate-500">
+              Submitting changes creates a PENDING_APPROVAL version requiring HO Approver sign-off.
+            </p>
+          </div>
+          <textarea
+            rows={12}
+            value={settingsJson}
+            onChange={(e) => setSettingsJson(e.target.value)}
+            className="w-full p-3.5 rounded-xl border border-slate-200 mono-code text-xs bg-slate-50"
+          />
+          {isAdmin && (
+            <div className="flex flex-wrap gap-3">
+              <input
+                type="text"
+                value={settingsSummary}
+                onChange={(e) => setSettingsSummary(e.target.value)}
+                placeholder="Change summary for HO Approver..."
+                className="flex-1 min-w-[240px] px-3.5 py-2 rounded-xl border border-slate-200 text-xs"
+              />
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-blue-700 text-white text-xs font-bold"
+              >
+                Submit Settings Draft for Approval
+              </button>
+            </div>
+          )}
+        </form>
+      )}
+
+      {subTab === 'EXIT_EXPORTS' && (
+        <div className="space-y-4">
+          <div className="premium-card p-5 space-y-3">
+            <h3 className="text-sm font-extrabold text-slate-900">
+              Bank Exit Export (Dual Authorization: DB Snapshot + Evidence Hashes + Audit Trail + Manifest)
+            </h3>
+            <div className="flex flex-wrap gap-3">
+              <input
+                type="text"
+                value={exitReason}
+                onChange={(e) => setExitReason(e.target.value)}
+                placeholder="Exit export justification (e.g., RBI inspection / archival handover)..."
+                className="flex-1 min-w-[240px] px-3.5 py-2 rounded-xl border border-slate-200 text-xs"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  setErr('');
+                  try {
+                    await apiFetch('/api/admin/exit-exports', {
+                      method: 'POST',
+                      body: JSON.stringify({ reason: exitReason || 'Full regulatory archive export' }),
+                    });
+                    setExitReason('');
+                    setMsg('Exit export requested; awaiting second HO Approver authorization.');
+                    await loadData();
+                  } catch (e: any) {
+                    setErr(e.message);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-blue-700 text-white text-xs font-bold"
+              >
+                Request Exit Export
+              </button>
+            </div>
+          </div>
+
+          <div className="premium-card overflow-hidden">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500 bg-slate-50">
+                  <th className="py-3 px-4">Reason</th>
+                  <th className="py-3 px-4">Requester / Approver</th>
+                  <th className="py-3 px-4">Status / Manifest</th>
+                  <th className="py-3 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {exitExports.map((ee) => (
+                  <tr key={ee.id}>
+                    <td className="py-3 px-4 font-semibold text-slate-900">{ee.reason}</td>
+                    <td className="py-3 px-4 text-slate-600">
+                      Req: {ee.requested_by_name}
+                      {ee.approved_by_name && ` • App: ${ee.approved_by_name}`}
+                    </td>
+                    <td className="py-3 px-4 mono-code text-[11px]">
+                      <div>{ee.status}</div>
+                      {ee.manifest_sha256 && <div>SHA256: {ee.manifest_sha256.slice(0, 18)}...</div>}
+                    </td>
+                    <td className="py-3 px-4 text-right space-x-2">
+                      {ee.status === 'PENDING_APPROVAL' && activeRole === 'HO_APPROVER' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await apiFetch(`/api/admin/exit-exports/${ee.id}/approve`, {
+                              method: 'POST',
+                              body: JSON.stringify({
+                                decision: 'APPROVE',
+                                comment: 'Dual-authorized exit bundle approved',
+                              }),
+                            });
+                            setMsg('Exit export approved & manifest generated.');
+                            await loadData();
+                          }}
+                          className="px-3 py-1 rounded-lg bg-emerald-700 text-white font-bold"
+                        >
+                          Approve & Build Package
+                        </button>
+                      )}
+                      {ee.download_token && (
+                        <a
+                          href={`${API_BASE}/api/admin/exit-exports/download/${ee.download_token}`}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-slate-900 text-white font-bold"
+                        >
+                          <Download className="w-3.5 h-3.5" /> Download Package
+                        </a>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

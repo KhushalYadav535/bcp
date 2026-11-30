@@ -1,0 +1,320 @@
+'use client';
+
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { apiFetch, uploadEvidenceResumable } from '@/lib/api';
+import { Lang } from '@/lib/i18n';
+import {
+  getOfflineQueue,
+  OfflineQueueItem,
+  removeOfflineQueueItem,
+  saveOfflineQueueItem,
+} from '@/lib/offlineStore';
+
+export interface UserRoleInfo {
+  id: string;
+  role: string;
+  scope_type: 'BANK' | 'REGION' | 'BRANCH';
+  scope_branch_id?: string | null;
+  scope_region_id?: string | null;
+  branch_code?: string | null;
+  branch_name?: string | null;
+  region_code?: string | null;
+  region_name?: string | null;
+  valid_from: string;
+  valid_to?: string | null;
+}
+
+export interface AuthUser {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+  fullNameHi: string;
+  email: string;
+  phone: string;
+  preferredLanguage?: Lang;
+}
+
+interface PortalContextType {
+  user: AuthUser | null;
+  roles: UserRoleInfo[];
+  activeRole: string;
+  token: string | null;
+  lang: Lang;
+  isOnline: boolean;
+  simulatedOffline: boolean;
+  setSimulatedOffline: (v: boolean) => void;
+  offlineQueue: OfflineQueueItem[];
+  notifications: any[];
+  unreadCount: number;
+  loadingAuth: boolean;
+  setSession: (payload: { token: string; user: AuthUser; roles: UserRoleInfo[]; activeRole: string }) => void;
+  switchRole: (role: string) => void;
+  setLang: (lang: Lang) => void;
+  logout: () => Promise<void>;
+  refreshNotifications: () => Promise<void>;
+  refreshOfflineQueue: () => Promise<void>;
+  syncOfflineQueue: (forceResolveIds?: string[]) => Promise<{ synced: number; conflicts: number }>;
+}
+
+const PortalContext = createContext<PortalContextType | null>(null);
+
+export function PortalProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [roles, setRoles] = useState<UserRoleInfo[]>([]);
+  const [activeRole, setActiveRole] = useState<string>('');
+  const [token, setToken] = useState<string | null>(null);
+  const [lang, setLangState] = useState<Lang>('en');
+  const [networkOnline, setNetworkOnline] = useState<boolean>(true);
+  const [simulatedOffline, setSimulatedOffline] = useState<boolean>(false);
+  const [offlineQueue, setOfflineQueue] = useState<OfflineQueueItem[]>([]);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [loadingAuth, setLoadingAuth] = useState<boolean>(true);
+
+  const isOnline = networkOnline && !simulatedOffline;
+
+  const refreshOfflineQueue = useCallback(async () => {
+    const items = await getOfflineQueue();
+    setOfflineQueue(items);
+  }, []);
+
+  const refreshNotifications = useCallback(async () => {
+    if (!localStorage.getItem('bcp_token') || !isOnline) return;
+    try {
+      const res = await apiFetch<{ notifications: any[]; unreadCount: number }>(
+        '/api/admin/notifications'
+      );
+      setNotifications(res.notifications);
+      setUnreadCount(res.unreadCount);
+    } catch {
+      // ignore when offline or expired
+    }
+  }, [isOnline]);
+
+  const loadSession = useCallback(async () => {
+    const savedToken = localStorage.getItem('bcp_token');
+    const savedRole = localStorage.getItem('bcp_active_role') || '';
+    const savedLang = (localStorage.getItem('bcp_lang') as Lang) || 'en';
+    setLangState(savedLang);
+
+    if (!savedToken) {
+      setLoadingAuth(false);
+      return;
+    }
+
+    setToken(savedToken);
+    if (savedRole) setActiveRole(savedRole);
+
+    try {
+      const me = await apiFetch<{
+        user: AuthUser;
+        roles: UserRoleInfo[];
+        activeRole: string;
+      }>('/api/auth/me');
+      setUser(me.user);
+      setRoles(me.roles);
+      const effectiveRole = savedRole && me.roles.some((r) => r.role === savedRole)
+        ? savedRole
+        : me.activeRole;
+      setActiveRole(effectiveRole);
+      localStorage.setItem('bcp_active_role', effectiveRole);
+    } catch {
+      localStorage.removeItem('bcp_token');
+      localStorage.removeItem('bcp_active_role');
+      setToken(null);
+      setUser(null);
+    } finally {
+      setLoadingAuth(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    setNetworkOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
+    const onUp = () => setNetworkOnline(true);
+    const onDown = () => setNetworkOnline(false);
+    window.addEventListener('online', onUp);
+    window.addEventListener('offline', onDown);
+
+    loadSession();
+    refreshOfflineQueue();
+
+    return () => {
+      window.removeEventListener('online', onUp);
+      window.removeEventListener('offline', onDown);
+    };
+  }, [loadSession, refreshOfflineQueue]);
+
+  useEffect(() => {
+    if (user && isOnline) {
+      refreshNotifications();
+    }
+  }, [user, isOnline, activeRole, refreshNotifications]);
+
+  const setSession = useCallback(
+    (payload: { token: string; user: AuthUser; roles: UserRoleInfo[]; activeRole: string }) => {
+      localStorage.setItem('bcp_token', payload.token);
+      localStorage.setItem('bcp_active_role', payload.activeRole);
+      setToken(payload.token);
+      setUser(payload.user);
+      setRoles(payload.roles);
+      setActiveRole(payload.activeRole);
+      if (payload.user.preferredLanguage) {
+        setLangState(payload.user.preferredLanguage);
+        localStorage.setItem('bcp_lang', payload.user.preferredLanguage);
+      }
+    },
+    []
+  );
+
+  const switchRole = useCallback((role: string) => {
+    localStorage.setItem('bcp_active_role', role);
+    setActiveRole(role);
+  }, []);
+
+  const setLang = useCallback((nextLang: Lang) => {
+    setLangState(nextLang);
+    localStorage.setItem('bcp_lang', nextLang);
+    if (localStorage.getItem('bcp_token')) {
+      apiFetch('/api/auth/preferences', {
+        method: 'PATCH',
+        body: JSON.stringify({ preferredLanguage: nextLang }),
+      }).catch(() => {});
+    }
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      if (localStorage.getItem('bcp_token')) {
+        await apiFetch('/api/auth/logout', { method: 'POST' });
+      }
+    } catch {
+      // ignore
+    }
+    localStorage.removeItem('bcp_token');
+    localStorage.removeItem('bcp_active_role');
+    setToken(null);
+    setUser(null);
+    setRoles([]);
+    setActiveRole('');
+  }, []);
+
+  const syncOfflineQueue = useCallback(
+    async (forceResolveIds: string[] = []) => {
+      if (!isOnline) return { synced: 0, conflicts: 0 };
+      const items = await getOfflineQueue();
+      let synced = 0;
+      let conflicts = 0;
+
+      for (const item of items) {
+        try {
+          const nextFields = { ...item.fieldResponses };
+          const evidenceIds: string[] = [];
+
+          // Upload any offline-captured photos first via resumable upload
+          if (item.pendingPhotos && item.pendingPhotos.length > 0) {
+            for (const p of item.pendingPhotos) {
+              const resp = await fetch(p.dataUrl);
+              const blob = await resp.blob();
+              const uploaded = await uploadEvidenceResumable({
+                blob,
+                fileName: p.fileName,
+                branchId: item.branchId,
+                recordId: item.recordId,
+                latitude: p.latitude,
+                longitude: p.longitude,
+                gpsAccuracyM: p.gpsAccuracyM,
+                capturedAt: p.capturedAt,
+                deviceInfo: p.deviceInfo,
+                stampData: p.stampData,
+              });
+              evidenceIds.push(uploaded.evidence.id);
+              nextFields[p.fieldKey] = uploaded.evidence.id;
+            }
+          }
+
+          await apiFetch(`/api/registers/${item.recordId}/submit`, {
+            method: 'POST',
+            body: JSON.stringify({
+              responseType: item.responseType,
+              fieldResponses: nextFields,
+              evidenceIds,
+              naReason: item.naReason,
+              actionPlan: item.actionPlan,
+              targetDate: item.targetDate,
+              expectedVersionLock: item.expectedVersionLock,
+              forceResolveConflict: forceResolveIds.includes(item.localQueueId),
+              submissionSource: 'OFFLINE_SYNC',
+              clientCapturedAt: item.clientCapturedAt,
+              captureLatitude: item.captureLatitude,
+              captureLongitude: item.captureLongitude,
+              captureAccuracyM: item.captureAccuracyM,
+            }),
+          });
+
+          await removeOfflineQueueItem(item.localQueueId);
+          synced += 1;
+        } catch (err: any) {
+          if (err?.code === 'SYNC_CONFLICT_NEEDS_REVIEW' || err?.status === 409) {
+            conflicts += 1;
+            await saveOfflineQueueItem({
+              ...item,
+              status: 'NEEDS_REVIEW',
+              conflictDetails: err.details,
+              errorMessage: err.message,
+            });
+          } else {
+            await saveOfflineQueueItem({
+              ...item,
+              status: 'FAILED',
+              errorMessage: err.message,
+            });
+          }
+        }
+      }
+      await refreshOfflineQueue();
+      return { synced, conflicts };
+    },
+    [isOnline, refreshOfflineQueue]
+  );
+
+  // Auto-sync when connectivity returns!
+  useEffect(() => {
+    if (isOnline && user && offlineQueue.some((q) => q.status === 'QUEUED')) {
+      syncOfflineQueue();
+    }
+  }, [isOnline, user, offlineQueue, syncOfflineQueue]);
+
+  return (
+    <PortalContext.Provider
+      value={{
+        user,
+        roles,
+        activeRole,
+        token,
+        lang,
+        isOnline,
+        simulatedOffline,
+        setSimulatedOffline,
+        offlineQueue,
+        notifications,
+        unreadCount,
+        loadingAuth,
+        setSession,
+        switchRole,
+        setLang,
+        logout,
+        refreshNotifications,
+        refreshOfflineQueue,
+        syncOfflineQueue,
+      }}
+    >
+      {children}
+    </PortalContext.Provider>
+  );
+}
+
+export function usePortal() {
+  const ctx = useContext(PortalContext);
+  if (!ctx) throw new Error('usePortal must be used inside PortalProvider');
+  return ctx;
+}

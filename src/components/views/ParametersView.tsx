@@ -1,0 +1,537 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { Download, Eye, Plus, Send, Trash2, Upload } from 'lucide-react';
+import { apiFetch, API_BASE } from '@/lib/api';
+import { usePortal } from '@/context/PortalContext';
+
+const FIELD_TYPES = [
+  'PHOTO',
+  'DOCUMENT',
+  'YES_NO',
+  'NUMBER',
+  'TEXT',
+  'DATE',
+  'MULTISELECT',
+  'CHECKLIST',
+] as const;
+
+export function ParametersView() {
+  const { activeRole } = usePortal();
+  const [parameters, setParameters] = useState<any[]>([]);
+  const [showBuilder, setShowBuilder] = useState(false);
+
+  // Builder state
+  const [code, setCode] = useState('RBI-NEW-08');
+  const [category, setCategory] = useState('Safety & Premises');
+  const [title, setTitle] = useState('');
+  const [rbiRef, setRbiRef] = useState('');
+  const [guidance, setGuidance] = useState('');
+  const [isCritical, setIsCritical] = useState(true);
+  const [weight, setWeight] = useState(15);
+  const [refreshDays, setRefreshDays] = useState(90);
+  const [requireReverify, setRequireReverify] = useState(true);
+  const [fieldsSchema, setFieldsSchema] = useState<any[]>([
+    { key: 'evidence_photo', label: 'Inspection Photo', type: 'PHOTO', required: true, options: [] },
+  ]);
+  const [combinator, setCombinator] = useState<'all' | 'any' | 'not'>('all');
+  const [rules, setRules] = useState<Array<{ field: string; operator: string; value: string }>>([]);
+  const [previewResult, setPreviewResult] = useState<any>(null);
+  const [feedback, setFeedback] = useState('');
+  const [error, setError] = useState('');
+
+  const loadParams = useCallback(async () => {
+    const res = await apiFetch<{ parameters: any[] }>('/api/parameters');
+    setParameters(res.parameters || []);
+  }, []);
+
+  useEffect(() => {
+    loadParams();
+  }, [loadParams]);
+
+  const canEdit = ['HO_SUPERVISOR', 'SYSTEM_ADMIN'].includes(activeRole);
+
+  const parsedRuleTree = {
+    combinator,
+    rules: rules.map((r) => ({
+      field: r.field,
+      operator: r.operator,
+      value: r.value === 'true' ? true : r.value === 'false' ? false : r.value,
+    })),
+  };
+
+  const handlePreviewBranches = async () => {
+    const res = await apiFetch<any>('/api/parameters/preview-applicability', {
+      method: 'POST',
+      body: JSON.stringify({ applicabilityRules: parsedRuleTree }),
+    });
+    setPreviewResult(res);
+  };
+
+  const handleCreateDraft = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setFeedback('');
+    try {
+      const res = await apiFetch<any>('/api/parameters', {
+        method: 'POST',
+        body: JSON.stringify({
+          code,
+          category,
+          title,
+          rbiCircularRef: rbiRef,
+          guidanceText: guidance,
+          isCritical,
+          weight: Number(weight),
+          refreshPeriodDays: Number(refreshDays),
+          requireReverifyOnActivate: requireReverify,
+          fieldsSchema: fieldsSchema.map((f) => ({
+            ...f,
+            options:
+              typeof f.optionsText === 'string'
+                ? f.optionsText
+                    .split(',')
+                    .map((s: string) => s.trim())
+                    .filter(Boolean)
+                : f.options || [],
+          })),
+          applicabilityRules: parsedRuleTree,
+        }),
+      });
+      setFeedback(`Draft created for ${res.parameter.code} (v1 DRAFT).`);
+      setShowBuilder(false);
+      await loadParams();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
+  const handleSubmitVersion = async (versionId: string) => {
+    setError('');
+    setFeedback('');
+    try {
+      await apiFetch(`/api/parameters/versions/${versionId}/submit`, { method: 'POST' });
+      setFeedback('Draft submitted to HO Approver queue!');
+      await loadParams();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
+  const handleImportXlsx = async (file: File) => {
+    setError('');
+    setFeedback('');
+    const form = new FormData();
+    form.append('file', file);
+    try {
+      const res = await apiFetch<any>('/api/parameters/import.xlsx', {
+        method: 'POST',
+        body: form,
+      });
+      setFeedback(res.message);
+      await loadParams();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
+  const token = typeof window !== 'undefined' ? localStorage.getItem('bcp_token') || '' : '';
+
+  return (
+    <div className="space-y-5">
+      {feedback && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
+          {feedback}
+        </div>
+      )}
+      {error && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold">
+          {error}
+        </div>
+      )}
+
+      {/* Action Bar */}
+      <div className="premium-card p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-extrabold text-slate-900">
+            RBI Parameter Master ({parameters.length} Items)
+          </h2>
+          <p className="text-xs text-slate-500">
+            Versioned Draft → Pending Approval → Active (1 active per parameter) • Spreadsheet import creates drafts only
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={`${API_BASE}/api/parameters/export.xlsx?token=${encodeURIComponent(token)}`}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
+          >
+            <Download className="w-3.5 h-3.5" /> Export XLSX
+          </a>
+
+          {canEdit && (
+            <>
+              <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer">
+                <Upload className="w-3.5 h-3.5" /> Import XLSX (Drafts)
+                <input
+                  type="file"
+                  accept=".xlsx"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleImportXlsx(f);
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowBuilder(!showBuilder)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold"
+              >
+                <Plus className="w-3.5 h-3.5" /> New Parameter Draft
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Field & Applicability Rule Builder */}
+      {showBuilder && canEdit && (
+        <form onSubmit={handleCreateDraft} className="premium-card p-6 space-y-5 border-blue-200">
+          <h3 className="text-base font-extrabold text-slate-900">
+            Parameter & Applicability Rule Builder
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Parameter Code</label>
+              <input
+                required
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 mono-code"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Category</label>
+              <input
+                required
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block font-bold text-slate-700 mb-1">Parameter Title</label>
+              <input
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g., Vault Biometric Emergency Override Check"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block font-bold text-slate-700 mb-1">RBI Circular Reference</label>
+              <input
+                value={rbiRef}
+                onChange={(e) => setRbiRef(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Weight</label>
+              <input
+                type="number"
+                value={weight}
+                onChange={(e) => setWeight(Number(e.target.value))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Refresh (Days)</label>
+              <input
+                type="number"
+                value={refreshDays}
+                onChange={(e) => setRefreshDays(Number(e.target.value))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-6 text-xs">
+            <label className="inline-flex items-center gap-2 font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={isCritical}
+                onChange={(e) => setIsCritical(e.target.checked)}
+              />
+              Critical Item (caps grade on gap)
+            </label>
+            <label className="inline-flex items-center gap-2 font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={requireReverify}
+                onChange={(e) => setRequireReverify(e.target.checked)}
+              />
+              Branches must re-verify on approval (creates refresh requests)
+            </label>
+          </div>
+
+          {/* 8-Type Field Builder */}
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold text-slate-800 uppercase">
+                8-Type Field Builder ({fieldsSchema.length} fields)
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setFieldsSchema((prev) => [
+                    ...prev,
+                    {
+                      key: `field_${prev.length + 1}`,
+                      label: 'New Field',
+                      type: 'TEXT',
+                      required: true,
+                      optionsText: '',
+                    },
+                  ])
+                }
+                className="px-3 py-1 rounded-lg bg-white border border-slate-300 text-xs font-bold text-blue-700"
+              >
+                + Add Field
+              </button>
+            </div>
+            {fieldsSchema.map((f, idx) => (
+              <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center text-xs">
+                <input
+                  value={f.key}
+                  onChange={(e) => {
+                    const next = [...fieldsSchema];
+                    next[idx].key = e.target.value;
+                    setFieldsSchema(next);
+                  }}
+                  placeholder="key"
+                  className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 mono-code bg-white"
+                />
+                <input
+                  value={f.label}
+                  onChange={(e) => {
+                    const next = [...fieldsSchema];
+                    next[idx].label = e.target.value;
+                    setFieldsSchema(next);
+                  }}
+                  placeholder="Label"
+                  className="sm:col-span-4 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
+                />
+                <select
+                  value={f.type}
+                  onChange={(e) => {
+                    const next = [...fieldsSchema];
+                    next[idx].type = e.target.value;
+                    setFieldsSchema(next);
+                  }}
+                  className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold"
+                >
+                  {FIELD_TYPES.map((ft) => (
+                    <option key={ft} value={ft}>
+                      {ft}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  value={f.optionsText || ''}
+                  onChange={(e) => {
+                    const next = [...fieldsSchema];
+                    next[idx].optionsText = e.target.value;
+                    setFieldsSchema(next);
+                  }}
+                  placeholder="Options (comma-sep for CHECKLIST/MULTISELECT)"
+                  className="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => setFieldsSchema((p) => p.filter((_, i) => i !== idx))}
+                  className="sm:col-span-1 p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg justify-self-end"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* Applicability Rule Builder + Live Preview */}
+          <div className="p-4 rounded-xl bg-blue-50/40 border border-blue-200 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-blue-900">
+                <span>Applicability Rule Combinator:</span>
+                <select
+                  value={combinator}
+                  onChange={(e) => setCombinator(e.target.value as any)}
+                  className="px-2 py-1 rounded-lg border border-blue-300 bg-white"
+                >
+                  <option value="all">ALL (AND)</option>
+                  <option value="any">ANY (OR)</option>
+                  <option value="not">NOT</option>
+                </select>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRules((p) => [
+                      ...p,
+                      { field: 'attributes.hasLocker', operator: 'eq', value: 'true' },
+                    ])
+                  }
+                  className="px-3 py-1 rounded-lg bg-white border border-blue-300 text-xs font-bold text-blue-800"
+                >
+                  + Add Rule
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePreviewBranches}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-blue-700 text-white text-xs font-bold"
+                >
+                  <Eye className="w-3.5 h-3.5" /> Live Matching Branches Preview
+                </button>
+              </div>
+            </div>
+
+            {rules.map((r, idx) => (
+              <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs">
+                <select
+                  value={r.field}
+                  onChange={(e) => {
+                    const next = [...rules];
+                    next[idx].field = e.target.value;
+                    setRules(next);
+                  }}
+                  className="sm:col-span-4 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
+                >
+                  <option value="category">Branch Category (METRO/URBAN/RURAL)</option>
+                  <option value="attributes.hasLocker">attributes.hasLocker</option>
+                  <option value="attributes.hasCurrencyChest">attributes.hasCurrencyChest</option>
+                  <option value="attributes.hasAtm">attributes.hasAtm</option>
+                  <option value="attributes.staffCount">attributes.staffCount</option>
+                  <option value="regionCode">Region Code</option>
+                  <option value="state">State</option>
+                </select>
+                <select
+                  value={r.operator}
+                  onChange={(e) => {
+                    const next = [...rules];
+                    next[idx].operator = e.target.value;
+                    setRules(next);
+                  }}
+                  className="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
+                >
+                  <option value="eq">equals (eq)</option>
+                  <option value="neq">not equals (neq)</option>
+                  <option value="in">in list (in)</option>
+                  <option value="gte">greater/equal (gte)</option>
+                  <option value="lte">less/equal (lte)</option>
+                </select>
+                <input
+                  value={r.value}
+                  onChange={(e) => {
+                    const next = [...rules];
+                    next[idx].value = e.target.value;
+                    setRules(next);
+                  }}
+                  placeholder="true / METRO / RO-WEST"
+                  className="sm:col-span-4 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => setRules((p) => p.filter((_, i) => i !== idx))}
+                  className="sm:col-span-1 p-1.5 text-rose-600 justify-self-end"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+
+            {previewResult && (
+              <div className="p-3 rounded-lg bg-white border border-blue-200 text-xs">
+                <strong>
+                  Matches {previewResult.matchingCount} of {previewResult.totalActiveBranches} active branches:
+                </strong>{' '}
+                {previewResult.matchingBranches.map((b: any) => `${b.code} (${b.name})`).join(', ')}
+              </div>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowBuilder(false)}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-2 rounded-xl bg-blue-700 text-white text-xs font-bold"
+            >
+              Save Draft Version
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Parameters List */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {parameters.map((p) => (
+          <div key={p.id} className="premium-card p-5 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="mono-code text-xs font-bold text-blue-800">{p.code}</span>
+                  <span className="text-[11px] font-semibold text-slate-500">{p.category}</span>
+                </div>
+                <h3 className="text-sm font-extrabold text-slate-900 mt-1">
+                  {p.active_version?.title || p.versions?.[0]?.title}
+                </h3>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              {(p.versions || []).map((v: any) => (
+                <div
+                  key={v.id}
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
+                >
+                  <div>
+                    <span className="mono-code font-bold">v{v.version_number}</span>{' '}
+                    <span
+                      className={`ml-1.5 px-2 py-0.5 rounded text-[10px] font-bold ${
+                        v.status === 'ACTIVE'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : v.status === 'PENDING_APPROVAL'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {v.status}
+                    </span>
+                    <span className="ml-2 text-slate-500">{v.fields_schema?.length || 0} fields</span>
+                  </div>
+                  {v.status === 'DRAFT' && canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => handleSubmitVersion(v.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-700 text-white text-[11px] font-bold"
+                    >
+                      <Send className="w-3 h-3" /> Submit for Approval
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
