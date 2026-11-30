@@ -13,11 +13,15 @@ import {
 } from 'lucide-react';
 import { apiFetch, uploadEvidenceResumable } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
+import { COVERAGE_STATUS_LABELS, SEVERITY_LABELS, t } from '@/lib/i18n';
 import { CameraCaptureModal, CapturedPhotoPayload } from '@/components/CameraCaptureModal';
 import { getOfflineCache, setOfflineCache } from '@/lib/offlineStore';
 
+const SHOW_DEV_OTP =
+  process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_SHOW_DEV_OTP === 'true';
+
 export function AuditorView() {
-  const { user, activeRole, isOnline } = usePortal();
+  const { user, activeRole, lang, isOnline } = usePortal();
   const [coverage, setCoverage] = useState<any[]>([]);
   const [auditors, setAuditors] = useState<any[]>([]);
   const [observations, setObservations] = useState<any[]>([]);
@@ -52,29 +56,46 @@ export function AuditorView() {
   const [clarNote, setClarNote] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  const [loading, setLoading] = useState(true);
 
   const loadAll = useCallback(async () => {
-    if (!isOnline) {
-      const pack = await getOfflineCache<any>('auditor_offline_pack');
-      if (pack?.value) setOfflinePack(pack.value);
-      return;
+    setLoading(true);
+    try {
+      if (!isOnline) {
+        const pack = await getOfflineCache<any>('auditor_offline_pack');
+        if (pack?.value) setOfflinePack(pack.value);
+        return;
+      }
+      const [covRes, obsRes] = await Promise.all([
+        apiFetch<any>('/api/auditor/coverage'),
+        apiFetch<any>('/api/auditor/observations'),
+      ]);
+      setCoverage(covRes.coverage || []);
+      setAuditors(covRes.auditors || []);
+      if (covRes.auditors?.length > 0 && !assignAuditorId) {
+        setAssignAuditorId(covRes.auditors[0].id);
+      }
+      setObservations(obsRes.observations || []);
+      setVisits(obsRes.visits || []);
+    } catch (e: any) {
+      setErr(e.message || 'Failed to load audit coverage & observations.');
+    } finally {
+      setLoading(false);
     }
-    const [covRes, obsRes] = await Promise.all([
-      apiFetch<any>('/api/auditor/coverage'),
-      apiFetch<any>('/api/auditor/observations'),
-    ]);
-    setCoverage(covRes.coverage || []);
-    setAuditors(covRes.auditors || []);
-    if (covRes.auditors?.length > 0 && !assignAuditorId) {
-      setAssignAuditorId(covRes.auditors[0].id);
-    }
-    setObservations(obsRes.observations || []);
-    setVisits(obsRes.visits || []);
   }, [assignAuditorId, isOnline]);
 
   useEffect(() => {
     loadAll();
-  }, [loadAll]);
+  }, [loadAll, activeRole]);
+
+  useEffect(() => {
+    if (!closingVisit) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setClosingVisit(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [closingVisit]);
 
   const canAssign = ['HO_SUPERVISOR', 'SYSTEM_ADMIN'].includes(activeRole);
   const isAuditor = ['AUDITOR', 'SYSTEM_ADMIN'].includes(activeRole);
@@ -186,8 +207,9 @@ export function AuditorView() {
     });
     setClosingVisit(visit);
     setCloseChallengeId(res.challengeId);
-    setCloseOtpHint(res.devOtpHint || '');
-    setCloseOtp(res.devOtpHint || '');
+    const hint = SHOW_DEV_OTP ? res.devOtpHint || '' : '';
+    setCloseOtpHint(hint);
+    setCloseOtp(hint);
   };
 
   const handleConfirmClose = async (e: React.FormEvent) => {
@@ -226,8 +248,7 @@ export function AuditorView() {
         }),
       });
       setMsg(
-        `Observation marked ${decision}.${
-          res.recordUpdated ? ' Linked compliance record updated automatically.' : ''
+        `Observation marked ${decision}.${res.recordUpdated ? ' Linked compliance record updated automatically.' : ''
         }`
       );
       await loadAll();
@@ -263,48 +284,69 @@ export function AuditorView() {
         </div>
       )}
 
-      {/* Active Open Visit Workspace */}
-      {openVisit && isAuditor && (
-        <div className="premium-card p-6 border-orange-300 bg-orange-50/30 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-orange-200 pb-3">
-            <div>
-              <span className="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-900 text-[11px] font-bold">
-                ACTIVE BRANCH VISIT IN PROGRESS
-              </span>
-              <h2 className="text-base font-extrabold text-slate-900 mt-1">
-                {openVisit.branch_code} — {openVisit.branch_name}
-              </h2>
-              <p className="text-xs text-slate-600">
-                Started inside geofence ({openVisit.start_distance_m}m) at{' '}
-                {new Date(openVisit.started_at).toLocaleString()}
-              </p>
+      {/* Active Open Visit & Add Observation Workspace */}
+      {isAuditor && (
+        <div
+          className={`premium-card p-6 space-y-4 ${openVisit ? 'border-orange-300 bg-orange-50/30' : 'border-slate-200 bg-slate-50/50'
+            }`}
+        >
+          {openVisit ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-orange-200 pb-3">
+              <div>
+                <span className="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-900 text-[11px] font-bold">
+                  {t(lang, 'activeVisitBadge')}
+                </span>
+                <h2 className="text-base font-extrabold text-slate-900 mt-1">
+                  {openVisit.branch_code} — {openVisit.branch_name}
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Started inside geofence ({openVisit.start_distance_m}m) at{' '}
+                  {new Date(openVisit.started_at).toLocaleString()}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleRequestCloseOtp(openVisit)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
+              >
+                <Lock className="w-3.5 h-3.5" /> {t(lang, 'closeVisitOtpBtn')}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => handleRequestCloseOtp(openVisit)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
-            >
-              <Lock className="w-3.5 h-3.5" /> Close Visit w/ OTP & Freeze
-            </button>
-          </div>
+          ) : (
+            <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50 flex items-start gap-3">
+              <MapPin className="w-5 h-5 text-amber-800 shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-950">
+                <div className="font-extrabold">{t(lang, 'addObsSectionTitle')}</div>
+                <p className="mt-0.5 leading-relaxed">{t(lang, 'noActiveVisitHint')}</p>
+              </div>
+            </div>
+          )}
 
           <form onSubmit={handleCreateObservation} className="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
             <div className="md:col-span-4">
-              <label className="block font-bold text-slate-700 mb-1">Observation Title</label>
+              <label htmlFor="obs-title-input" className="block font-bold text-slate-700 mb-1">
+                {t(lang, 'obsTitleLabel')}
+              </label>
               <input
+                id="obs-title-input"
                 required
+                disabled={!openVisit}
                 value={obsTitle}
                 onChange={(e) => setObsTitle(e.target.value)}
                 placeholder="e.g., Cash vault dual key log discrepancy"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white disabled:bg-slate-100 disabled:text-slate-500"
               />
             </div>
             <div className="md:col-span-3">
-              <label className="block font-bold text-slate-700 mb-1">Severity</label>
+              <label htmlFor="obs-severity-select" className="block font-bold text-slate-700 mb-1">
+                {t(lang, 'obsSeverityLabel')}
+              </label>
               <select
+                id="obs-severity-select"
+                disabled={!openVisit}
                 value={obsSeverity}
                 onChange={(e) => setObsSeverity(e.target.value as any)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-bold"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-bold disabled:bg-slate-100 disabled:text-slate-500"
               >
                 <option value="LOW">LOW</option>
                 <option value="MEDIUM">MEDIUM</option>
@@ -315,26 +357,34 @@ export function AuditorView() {
             <div className="md:col-span-5 flex items-end gap-2">
               <button
                 type="button"
-                onClick={() => setCameraVisit(openVisit)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 font-bold"
+                disabled={!openVisit}
+                onClick={() => openVisit && setCameraVisit(openVisit)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 font-bold disabled:opacity-50"
               >
                 <Camera className="w-3.5 h-3.5" /> Stamped Photo ({obsEvidenceIds.length})
               </button>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-orange-700 hover:bg-orange-800 text-white font-bold"
+                disabled={!openVisit}
+                title={!openVisit ? t(lang, 'noActiveVisitHint') : undefined}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-orange-700 hover:bg-orange-800 text-white font-bold disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <PlusCircle className="w-3.5 h-3.5" /> Log Observation
+                <PlusCircle className="w-3.5 h-3.5" /> {t(lang, 'logObsBtn')}
               </button>
             </div>
             <div className="md:col-span-12">
+              <label htmlFor="obs-desc-input" className="block font-bold text-slate-700 mb-1">
+                {t(lang, 'obsDescLabel')}
+              </label>
               <textarea
+                id="obs-desc-input"
                 required
+                disabled={!openVisit}
                 rows={2}
                 value={obsDesc}
                 onChange={(e) => setObsDesc(e.target.value)}
                 placeholder="Detailed physical inspection finding..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white disabled:bg-slate-100 disabled:text-slate-500"
               />
             </div>
           </form>
@@ -350,6 +400,7 @@ export function AuditorView() {
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
             <select
+              aria-label="Select auditor to assign"
               value={assignAuditorId}
               onChange={(e) => setAssignAuditorId(e.target.value)}
               className="px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
@@ -361,12 +412,14 @@ export function AuditorView() {
               ))}
             </select>
             <input
+              aria-label="Assignment valid from"
               type="date"
               value={validFrom}
               onChange={(e) => setValidFrom(e.target.value)}
               className="px-3 py-2 rounded-xl border border-slate-200"
             />
             <input
+              aria-label="Assignment valid to"
               type="date"
               value={validTo}
               onChange={(e) => setValidTo(e.target.value)}
@@ -386,7 +439,7 @@ export function AuditorView() {
       {/* Branch Coverage Matrix */}
       <div className="premium-card overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70">
-          <h2 className="text-sm font-extrabold text-slate-900">Branch Audit Coverage Tracker</h2>
+          <h2 className="text-sm font-extrabold text-slate-900">{t(lang, 'auditorCoverageTitle')}</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
@@ -400,12 +453,19 @@ export function AuditorView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {coverage.map((c) => (
+              {loading && coverage.length === 0 ? (
+                <tr>
+                  <td colSpan={canAssign ? 5 : 4} className="py-8 text-center text-xs font-semibold text-slate-700">
+                    {t(lang, 'loadingData')}
+                  </td>
+                </tr>
+              ) : coverage.map((c) => (
                 <tr key={c.branch_id} className="hover:bg-slate-50">
                   {canAssign && (
                     <td className="py-3 px-4">
                       <input
                         type="checkbox"
+                        aria-label={`Select branch ${c.branch_code}`}
                         checked={assignBranchIds.includes(c.branch_id)}
                         onChange={() =>
                           setAssignBranchIds((p) =>
@@ -421,33 +481,34 @@ export function AuditorView() {
                     <div className="font-bold text-slate-900">
                       {c.branch_code} — {c.branch_name}
                     </div>
-                    <div className="text-slate-500">{c.region_name}</div>
+                    <div className="text-slate-600">{c.region_name}</div>
                   </td>
                   <td className="py-3 px-4">
                     <span
-                      className={`px-2.5 py-1 rounded-full font-bold text-[10px] ${
-                        c.coverageStatus === 'VISITED'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : c.coverageStatus === 'VISIT_IN_PROGRESS'
-                            ? 'bg-orange-100 text-orange-800'
-                            : c.coverageStatus === 'OVERDUE'
-                              ? 'bg-rose-100 text-rose-800'
-                              : 'bg-slate-100 text-slate-700'
-                      }`}
+                      className={`px-2.5 py-1 rounded-full font-bold text-[10px] ${c.coverageStatus === 'VISITED'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : c.coverageStatus === 'VISIT_IN_PROGRESS'
+                          ? 'bg-orange-100 text-orange-800'
+                          : c.coverageStatus === 'OVERDUE'
+                            ? 'bg-rose-100 text-rose-800'
+                            : 'bg-slate-100 text-slate-700'
+                        }`}
                     >
-                      {c.coverageStatus}
+                      {lang === 'hi'
+                        ? COVERAGE_STATUS_LABELS[c.coverageStatus]?.hi || c.coverageStatus
+                        : COVERAGE_STATUS_LABELS[c.coverageStatus]?.en || c.coverageStatus}
                     </span>
                   </td>
                   <td className="py-3 px-4">
                     {c.auditor_name ? (
                       <div>
                         <div className="font-semibold text-slate-800">{c.auditor_name}</div>
-                        <div className="text-slate-500">
+                        <div className="text-slate-600">
                           {String(c.valid_from).slice(0, 10)} → {String(c.valid_to).slice(0, 10)}
                         </div>
                       </div>
                     ) : (
-                      <span className="text-slate-400">Unassigned</span>
+                      <span className="text-slate-600">Unassigned</span>
                     )}
                   </td>
                   <td className="py-3 px-4 text-right space-x-2">
@@ -458,7 +519,7 @@ export function AuditorView() {
                           onClick={() => handleDownloadOfflinePack(c.branch_id)}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-bold text-slate-700"
                         >
-                          <Download className="w-3.5 h-3.5" /> Offline Pack
+                          <Download className="w-3.5 h-3.5" /> {t(lang, 'offlinePackBtn')}
                         </button>
                         {!openVisit && c.auditor_user_id === user?.id && (
                           <>
@@ -467,7 +528,7 @@ export function AuditorView() {
                               onClick={() => handleStartVisit(c, false)}
                               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-700 text-white font-bold"
                             >
-                              <Play className="w-3 h-3" /> Start Geofenced Visit
+                              <Play className="w-3 h-3" /> {t(lang, 'startGeofencedVisitBtn')}
                             </button>
                             <button
                               type="button"
@@ -475,7 +536,7 @@ export function AuditorView() {
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-700 font-semibold"
                               title="Test geofence block outside branch"
                             >
-                              <MapPin className="w-3 h-3" /> Test Remote Block
+                              <MapPin className="w-3 h-3" /> {t(lang, 'testRemoteBlockBtn')}
                             </button>
                           </>
                         )}
@@ -492,7 +553,7 @@ export function AuditorView() {
       {/* Auditor Observations & HO Decision Desk */}
       <div className="premium-card p-5 space-y-4">
         <h2 className="text-sm font-extrabold text-slate-900">
-          Auditor Observations Tab (Frozen on Visit Close • HO Decision Desk)
+          {t(lang, 'auditorObsTabTitle')}
         </h2>
         <div className="space-y-3">
           {observations.map((obs) => (
@@ -500,16 +561,17 @@ export function AuditorView() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span
-                    className={`px-2 py-0.5 rounded font-bold uppercase text-[10px] ${
-                      obs.severity === 'SERIOUS'
-                        ? 'bg-rose-600 text-white'
-                        : obs.severity === 'HIGH'
-                          ? 'bg-amber-100 text-amber-900'
-                          : 'bg-slate-200 text-slate-700'
-                    }`}
+                    className={`px-2 py-0.5 rounded font-bold uppercase text-[10px] ${obs.severity === 'SERIOUS'
+                      ? 'bg-rose-700 text-white'
+                      : obs.severity === 'HIGH'
+                        ? 'bg-amber-100 text-amber-900'
+                        : 'bg-slate-200 text-slate-800'
+                      }`}
                   >
                     {obs.severity === 'SERIOUS' && <ShieldAlert className="w-3 h-3 inline mr-1" />}
-                    {obs.severity}
+                    {lang === 'hi'
+                      ? SEVERITY_LABELS[obs.severity]?.hi || obs.severity
+                      : SEVERITY_LABELS[obs.severity]?.en || obs.severity}
                   </span>
                   <span className="font-bold text-slate-900">
                     {obs.branch_code} • {obs.title}
@@ -604,22 +666,36 @@ export function AuditorView() {
 
       {/* Close Visit OTP Modal */}
       {closingVisit && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="close-visit-modal-title"
+        >
           <form
             onSubmit={handleConfirmClose}
             className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4"
           >
-            <h3 className="text-base font-extrabold text-slate-900">
-              Close Audit Visit & Freeze Observations
+            <h3 id="close-visit-modal-title" className="text-base font-extrabold text-slate-900">
+              {t(lang, 'closeVisitOtpBtn')}
             </h3>
-            {closeOtpHint && (
+            {SHOW_DEV_OTP && closeOtpHint ? (
               <div className="p-2.5 rounded-lg bg-blue-50 border border-blue-200 text-xs mono-code font-bold text-blue-900">
                 Dev Mode Visit Close OTP: {closeOtpHint}
               </div>
+            ) : (
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700">
+                {lang === 'hi'
+                  ? 'कृपया अपने अलर्ट ड्रॉअर / पंजीकृत SMS व ईमेल पर प्राप्त 6-अंकीय OTP दर्ज करें।'
+                  : 'Enter the 6-digit OTP delivered to your Alerts drawer / registered SMS & Email.'}
+              </div>
             )}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">OTP Code</label>
+              <label htmlFor="close-visit-otp-input" className="block text-xs font-bold text-slate-700 mb-1">
+                OTP Code
+              </label>
               <input
+                id="close-visit-otp-input"
                 required
                 value={closeOtp}
                 onChange={(e) => setCloseOtp(e.target.value)}
@@ -627,10 +703,11 @@ export function AuditorView() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label htmlFor="close-visit-summary-input" className="block text-xs font-bold text-slate-700 mb-1">
                 Closing Audit Summary
               </label>
               <textarea
+                id="close-visit-summary-input"
                 required
                 rows={3}
                 value={closingSummary}
@@ -645,7 +722,7 @@ export function AuditorView() {
                 onClick={() => setClosingVisit(null)}
                 className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
               >
-                Cancel
+                {t(lang, 'confirmCancel')}
               </button>
               <button
                 type="submit"

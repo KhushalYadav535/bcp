@@ -1,17 +1,22 @@
 'use client';
 
 import React from 'react';
+import { Lang, t } from '@/lib/i18n';
 
 export function ScoreGauge({
   score,
   grade,
+  rawGrade,
   cappedByCriticalGap,
   configVersion,
+  lang = 'en',
 }: {
   score: number;
   grade: string;
+  rawGrade?: string;
   cappedByCriticalGap?: boolean;
   configVersion?: number;
+  lang?: Lang;
 }) {
   const clamped = Math.max(0, Math.min(100, score));
   const r = 56;
@@ -58,20 +63,22 @@ export function ScoreGauge({
           <span
             className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-700 mt-0.5"
           >
-            Grade {grade}
+            {lang === 'hi' ? `ग्रेड ${grade}` : `Grade ${grade}`}
           </span>
         </div>
       </div>
       <div className="space-y-1.5 text-sm">
-        <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-          Accepted Compliance Index
+        <div className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+          {t(lang, 'acceptedComplianceIndex')}
         </div>
         <div className="text-slate-700 font-medium">
-          Scoring Config <span className="mono-code text-blue-700 font-semibold">v{configVersion || 1}</span>
+          {t(lang, 'scoringVersion')} <span className="mono-code text-blue-700 font-semibold">v{configVersion || 1}</span>
         </div>
         {cappedByCriticalGap && (
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
-            Critical-item gap caps grade
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
+            {rawGrade && rawGrade !== grade
+              ? `${t(lang, 'criticalCapNote')} (${rawGrade} → ${grade})`
+              : t(lang, 'criticalCapNote')}
           </div>
         )}
       </div>

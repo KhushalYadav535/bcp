@@ -42,9 +42,11 @@ export function StatusBadge({ status, lang = 'en' }: { status: string; lang?: La
 export function GradeBadge({
   grade,
   capped,
+  lang = 'en',
 }: {
   grade: string;
   capped?: boolean;
+  lang?: Lang;
 }) {
   const map: Record<string, string> = {
     A: 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -58,8 +60,12 @@ export function GradeBadge({
         map[grade] || map.D
       }`}
     >
-      Grade {grade}
-      {capped && <span className="text-[10px] font-semibold uppercase tracking-wide">(Capped)</span>}
+      {lang === 'hi' ? `ग्रेड ${grade}` : `Grade ${grade}`}
+      {capped && (
+        <span className="text-[10px] font-semibold uppercase tracking-wide">
+          {lang === 'hi' ? '(सीमित)' : '(Capped)'}
+        </span>
+      )}
     </span>
   );
 }

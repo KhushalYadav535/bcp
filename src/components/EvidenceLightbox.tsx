@@ -1,8 +1,11 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { X, ShieldAlert, ShieldCheck, MapPin, Hash, Camera, Clock } from 'lucide-react';
 import { API_BASE } from '@/lib/api';
+import { usePortal } from '@/context/PortalContext';
+import { t } from '@/lib/i18n';
+import { EvidenceImage } from '@/components/EvidenceImage';
 
 export function EvidenceLightbox({
   evidence,
@@ -11,6 +14,17 @@ export function EvidenceLightbox({
   evidence: any | null;
   onClose: () => void;
 }) {
+  const { lang } = usePortal();
+
+  useEffect(() => {
+    if (!evidence) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [evidence, onClose]);
+
   if (!evidence) return null;
 
   const token = typeof window !== 'undefined' ? localStorage.getItem('bcp_token') : '';
@@ -49,10 +63,12 @@ export function EvidenceLightbox({
         <div className="grid grid-cols-1 lg:grid-cols-12 overflow-y-auto">
           <div className="lg:col-span-7 bg-slate-100 flex items-center justify-center p-4 min-h-[340px]">
             {evidence.mime_type?.startsWith('image/') ? (
-              <img
+              <EvidenceImage
                 src={imgUrl}
                 alt={evidence.file_name}
-                className="max-h-[68vh] w-auto rounded-xl border border-slate-200 shadow-md object-contain bg-white"
+                retryLabel={t(lang, 'retryPhoto')}
+                failedLabel={t(lang, 'photoUnavailable')}
+                className="max-h-[68vh] w-auto mx-auto rounded-xl border border-slate-200 shadow-md object-contain bg-white"
               />
             ) : (
               <div className="text-center p-8 bg-white rounded-xl border border-slate-200">

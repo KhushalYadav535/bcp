@@ -2,6 +2,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Camera, MapPin, ShieldAlert, CheckCircle2, X, RefreshCw } from 'lucide-react';
+import { usePortal } from '@/context/PortalContext';
+import { t } from '@/lib/i18n';
 
 export interface CapturedPhotoPayload {
   blob: Blob;
@@ -34,6 +36,7 @@ export function CameraCaptureModal({
   recordCode: string;
   userId: string;
 }) {
+  const { lang } = usePortal();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [cameraError, setCameraError] = useState<string>('');
@@ -101,6 +104,15 @@ export function CameraCaptureModal({
       }
     };
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -211,10 +223,12 @@ export function CameraCaptureModal({
           <div>
             <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <Camera className="w-4 h-4 text-blue-700" />
-              In-App Camera Capture Only (Gallery Blocked)
+              {t(lang, 'inAppCameraTitle')}
             </h3>
-            <p className="text-xs text-slate-500">
-              Burns branch, record code, timestamp, GPS coordinates, and user ID into evidence.
+            <p className="text-xs text-slate-600">
+              {lang === 'hi'
+                ? 'साक्ष्य फोटो पर शाखा कोड, रिकॉर्ड कोड, समय, GPS व उपयोगकर्ता ID स्थायी रूप से अंकित होते हैं।'
+                : 'Burns branch, record code, timestamp, GPS coordinates, and user ID into evidence.'}
             </p>
           </div>
           <button
@@ -304,7 +318,7 @@ export function CameraCaptureModal({
               onClick={onClose}
               className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50"
             >
-              Cancel
+              {t(lang, 'confirmCancel')}
             </button>
             <button
               type="button"
@@ -312,7 +326,7 @@ export function CameraCaptureModal({
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold shadow-sm"
             >
               <CheckCircle2 className="w-4 h-4" />
-              Capture & Burn Stamp
+              {t(lang, 'captureBurnStamp')}
             </button>
           </div>
         </div>

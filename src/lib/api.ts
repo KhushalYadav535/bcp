@@ -70,6 +70,15 @@ export async function apiFetch<T = any>(
   return data as T;
 }
 
+function inferMimeType(fileName: string, fallbackType?: string): string {
+  if (fallbackType && fallbackType.trim()) return fallbackType;
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  return 'image/jpeg';
+}
+
 /**
  * Resumable chunked evidence upload over weak branch connections.
  */
@@ -95,7 +104,7 @@ export async function uploadEvidenceResumable(params: {
     body: JSON.stringify({
       branchId,
       fileName,
-      mimeType: blob.type || 'image/jpeg',
+      mimeType: inferMimeType(fileName, blob.type),
       totalSize: blob.size,
       totalChunks,
       metadata: {

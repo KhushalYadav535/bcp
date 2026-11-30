@@ -4,24 +4,54 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, ShieldAlert, Sliders, XCircle } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
+import { localizeMessage, t } from '@/lib/i18n';
 
 export function ApprovalsView() {
-  const { user, activeRole } = usePortal();
+  const { user, activeRole, lang } = usePortal();
   const [pendingParams, setPendingParams] = useState<any[]>([]);
   const [settingsVersions, setSettingsVersions] = useState<any[]>([]);
   const [activeSettings, setActiveSettings] = useState<any>(null);
   const [comments, setComments] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [decidingId, setDecidingId] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    type: 'PARAM' | 'SETTINGS';
+    id: string;
+    decision: 'APPROVE' | 'REJECT';
+    title: string;
+    subtitle: string;
+    impactText: string;
+    comment: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!pendingConfirm) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && decidingId !== pendingConfirm.id) {
+        setPendingConfirm(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pendingConfirm, decidingId]);
 
   const loadApprovals = useCallback(async () => {
-    const [pRes, sRes] = await Promise.all([
-      apiFetch<{ pendingParameters: any[] }>('/api/parameters/pending-approvals'),
-      apiFetch<{ active: any; versions: any[] }>('/api/admin/settings'),
-    ]);
-    setPendingParams(pRes.pendingParameters || []);
-    setActiveSettings(sRes.active);
-    setSettingsVersions((sRes.versions || []).filter((v) => v.status === 'PENDING_APPROVAL'));
+    setLoading(true);
+    try {
+      const [pRes, sRes] = await Promise.all([
+        apiFetch<{ pendingParameters: any[] }>('/api/parameters/pending-approvals'),
+        apiFetch<{ active: any; versions: any[] }>('/api/admin/settings'),
+      ]);
+      setPendingParams(pRes.pendingParameters || []);
+      setActiveSettings(sRes.active);
+      setSettingsVersions((sRes.versions || []).filter((v) => v.status === 'PENDING_APPROVAL'));
+    } catch (err: any) {
+      setError(err.message || 'Failed to load pending approvals.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -30,44 +60,91 @@ export function ApprovalsView() {
 
   const canApprove = ['HO_APPROVER', 'SYSTEM_ADMIN'].includes(activeRole);
 
-  const decideParameter = async (versionId: string, decision: 'APPROVE' | 'REJECT') => {
+  const requestDecision = (
+    type: 'PARAM' | 'SETTINGS',
+    id: string,
+    decision: 'APPROVE' | 'REJECT',
+    title: string,
+    subtitle: string,
+    impactText: string
+  ) => {
     setError('');
     setFeedback('');
-    try {
-      const res = await apiFetch<any>(`/api/parameters/versions/${versionId}/decide`, {
-        method: 'POST',
-        body: JSON.stringify({
-          decision,
-          comment: comments[versionId] || `${decision} by HO Approver`,
-        }),
-      });
-      setFeedback(
-        `Parameter ${decision}D! ${
-          res.syncSummary ? `Register auto-synced: ${res.syncSummary.createdCount} records created.` : ''
-        }`
+    const trimmed = (comments[id] || '').trim();
+    if (trimmed.length < 3) {
+      setError(
+        'Mandatory approval/rejection comment is required (minimum 3 characters) before confirming.'
       );
+      return;
+    }
+    setPendingConfirm({ type, id, decision, title, subtitle, impactText, comment: trimmed });
+  };
+
+  const executeConfirmedDecision = async () => {
+    if (!pendingConfirm) return;
+    const { type, id, decision, title, comment } = pendingConfirm;
+    setError('');
+    setFeedback('');
+    setDecidingId(id);
+    try {
+      if (type === 'PARAM') {
+        const res = await apiFetch<any>(`/api/parameters/versions/${id}/decide`, {
+          method: 'POST',
+          body: JSON.stringify({ decision, comment }),
+        });
+        setPendingParams((prev) => prev.filter((p) => p.id !== id));
+        setFeedback(
+          decision === 'APPROVE'
+            ? `${title} APPROVED & ACTIVATED! ${
+                res.syncSummary ? `${res.syncSummary.createdCount} register records provisioned.` : ''
+              }`
+            : `${title} REJECTED with recorded audit reason.`
+        );
+      } else {
+        await apiFetch(`/api/admin/settings/${id}/decide`, {
+          method: 'POST',
+          body: JSON.stringify({ decision, comment }),
+        });
+        setSettingsVersions((prev) => prev.filter((s) => s.id !== id));
+        setFeedback(`${title} ${decision === 'APPROVE' ? 'APPROVED & ACTIVATED' : 'REJECTED'}.`);
+      }
+      setComments((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      setPendingConfirm(null);
       await loadApprovals();
     } catch (err: any) {
       setError(err.message);
+    } finally {
+      setDecidingId(null);
     }
   };
 
-  const decideSettings = async (versionId: string, decision: 'APPROVE' | 'REJECT') => {
-    setError('');
-    setFeedback('');
-    try {
-      await apiFetch(`/api/admin/settings/${versionId}/decide`, {
-        method: 'POST',
-        body: JSON.stringify({
-          decision,
-          comment: comments[versionId] || `${decision} by HO Approver`,
-        }),
-      });
-      setFeedback(`System settings v${versionId.slice(0, 6)} ${decision}D.`);
-      await loadApprovals();
-    } catch (err: any) {
-      setError(err.message);
+  const formatSettingValue = (val: any): string => {
+    if (val === undefined) return '—';
+    if (val === null) return 'None';
+    if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
+      return String(val);
     }
+    if (Array.isArray(val)) {
+      return val.map((item) => formatSettingValue(item)).join(', ') || 'Empty list';
+    }
+    return Object.entries(val)
+      .map(([k, v]) => `${k}: ${formatSettingValue(v)}`)
+      .join('\n');
+  };
+
+  const formatRuleSummary = (ruleNode: any): string => {
+    if (!ruleNode || !Array.isArray(ruleNode.rules) || ruleNode.rules.length === 0) {
+      return lang === 'hi' ? 'सभी सक्रिय शाखाओं पर लागू' : 'Applies to ALL active branches';
+    }
+    const comb = String(ruleNode.combinator || 'all').toUpperCase();
+    const parts = ruleNode.rules.map(
+      (r: any) => `${String(r.field || '').replace('attributes.', '')} ${r.operator} ${String(r.value)}`
+    );
+    return `Match ${comb}: ${parts.join(' • ')}`;
   };
 
   return (
@@ -78,20 +155,24 @@ export function ApprovalsView() {
         </div>
       )}
       {error && (
-        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold">
-          {error}
+        <div role="alert" className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold">
+          {localizeMessage(error, lang)}
         </div>
       )}
 
       {/* Pending Parameter Approvals */}
       <div className="space-y-4">
         <h2 className="text-sm font-extrabold text-slate-900">
-          Pending RBI Parameter Approvals ({pendingParams.length})
+          {t(lang, 'pendingParamApprovals')} ({pendingParams.length})
         </h2>
 
-        {pendingParams.length === 0 ? (
-          <div className="premium-card p-8 text-center text-xs text-slate-400">
-            No pending parameter versions awaiting approval.
+        {loading ? (
+          <div className="premium-card p-8 text-center text-xs font-semibold text-slate-700">
+            {t(lang, 'loadingData')}
+          </div>
+        ) : pendingParams.length === 0 ? (
+          <div className="premium-card p-8 text-center text-xs text-slate-600">
+            {t(lang, 'noPendingParams')}
           </div>
         ) : (
           pendingParams.map((pv) => {
@@ -126,7 +207,7 @@ export function ApprovalsView() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                   <div className="rounded-xl border border-blue-200 bg-blue-50/30 p-4 space-y-2">
                     <div className="font-extrabold text-blue-900 uppercase">
-                      Proposed Draft (v{pv.version_number})
+                      {t(lang, 'proposedDraft')} (v{pv.version_number})
                     </div>
                     <div>
                       <strong>Critical:</strong> {pv.is_critical ? 'YES' : 'NO'} •{' '}
@@ -141,14 +222,20 @@ export function ApprovalsView() {
                       <strong>Fields ({pv.fields_schema?.length || 0}):</strong>{' '}
                       {(pv.fields_schema || []).map((f: any) => `${f.label} [${f.type}]`).join(', ')}
                     </div>
-                    <pre className="p-2.5 rounded-lg bg-white border border-slate-200 mono-code text-[11px] overflow-x-auto">
-                      {JSON.stringify(pv.applicability_rules, null, 2)}
-                    </pre>
+                    <div className="p-2.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-800">
+                      <strong>Applicability:</strong> {formatRuleSummary(pv.applicability_rules)}
+                      {typeof pv.applicable_branch_count === 'number' && (
+                        <div className="mt-1 text-[11px] font-bold text-blue-800">
+                          Impacts {pv.applicable_branch_count} branch(es):{' '}
+                          {(pv.applicable_branch_codes || []).join(', ') || 'None'}
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
                     <div className="font-extrabold text-slate-700 uppercase">
-                      Currently Active {pv.active_version ? `(v${pv.active_version.version_number})` : '(None — New Parameter)'}
+                      {t(lang, 'currentlyActive')} {pv.active_version ? `(v${pv.active_version.version_number})` : '(None — New Parameter)'}
                     </div>
                     {pv.active_version ? (
                       <>
@@ -163,43 +250,72 @@ export function ApprovalsView() {
                             .map((f: any) => `${f.label} [${f.type}]`)
                             .join(', ')}
                         </div>
-                        <pre className="p-2.5 rounded-lg bg-white border border-slate-200 mono-code text-[11px] overflow-x-auto">
-                          {JSON.stringify(pv.active_version.applicability_rules, null, 2)}
-                        </pre>
+                        <div className="p-2.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-700">
+                          <strong>Applicability:</strong> {formatRuleSummary(pv.active_version.applicability_rules)}
+                        </div>
                       </>
                     ) : (
-                      <div className="text-slate-400 py-6">
-                        Brand new RBI parameter — approving will activate v1 and auto-sync branch registers.
+                      <div className="text-slate-600 py-6">
+                        Brand new RBI parameter — approving activates v1 and auto-syncs across {pv.applicable_branch_count ?? 'applicable'} branch(es).
                       </div>
                     )}
                   </div>
                 </div>
 
                 {canApprove && (
-                  <div className="flex flex-wrap items-center gap-3 pt-2">
-                    <input
-                      type="text"
-                      value={comments[pv.id] || ''}
-                      onChange={(e) => setComments((p) => ({ ...p, [pv.id]: e.target.value }))}
-                      placeholder="Mandatory approval / rejection comment..."
-                      className="flex-1 min-w-[240px] px-3.5 py-2 rounded-xl border border-slate-200 text-xs"
-                    />
-                    <button
-                      type="button"
-                      disabled={selfAuthored}
-                      onClick={() => decideParameter(pv.id, 'REJECT')}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-rose-300 bg-rose-50 text-rose-800 text-xs font-bold disabled:opacity-40"
+                  <div className="space-y-2 pt-2">
+                    <label
+                      htmlFor={`param-comment-${pv.id}`}
+                      className="block text-[11px] font-bold text-slate-600"
                     >
-                      <XCircle className="w-4 h-4" /> Reject
-                    </button>
-                    <button
-                      type="button"
-                      disabled={selfAuthored}
-                      onClick={() => decideParameter(pv.id, 'APPROVE')}
-                      className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-40"
-                    >
-                      <CheckCircle2 className="w-4 h-4" /> Approve & Activate
-                    </button>
+                      {t(lang, 'approvalCommentLabel')} <span className="text-rose-600">*</span> ({t(lang, 'approvalCommentHint')})
+                    </label>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <input
+                        id={`param-comment-${pv.id}`}
+                        type="text"
+                        required
+                        aria-required="true"
+                        value={comments[pv.id] || ''}
+                        onChange={(e) => setComments((p) => ({ ...p, [pv.id]: e.target.value }))}
+                        placeholder={t(lang, 'approvalCommentPlaceholder')}
+                        className="flex-1 min-w-[240px] px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:border-blue-600 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={selfAuthored || decidingId === pv.id}
+                        onClick={() =>
+                          requestDecision(
+                            'PARAM',
+                            pv.id,
+                            'REJECT',
+                            `${pv.parameter_code} v${pv.version_number}`,
+                            pv.title,
+                            `Rejecting leaves ${pv.active_version ? `v${pv.active_version.version_number} ACTIVE` : 'no active version'} and creates 0 new register records.`
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-rose-300 bg-rose-50 text-rose-800 text-xs font-bold disabled:opacity-40"
+                      >
+                        <XCircle className="w-4 h-4" /> {t(lang, 'rejectBtn')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={selfAuthored || decidingId === pv.id}
+                        onClick={() =>
+                          requestDecision(
+                            'PARAM',
+                            pv.id,
+                            'APPROVE',
+                            `${pv.parameter_code} v${pv.version_number}`,
+                            pv.title,
+                            `Activating ${pv.parameter_code} v${pv.version_number} is irreversible in the UI: it supersedes prior versions and provisions/syncs ${pv.applicable_branch_count ?? 'applicable'} branch register record(s) (${(pv.applicable_branch_codes || []).join(', ') || 'all matching branches'}).`
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-40"
+                      >
+                        <CheckCircle2 className="w-4 h-4" /> {t(lang, 'approveActivateBtn')}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -212,7 +328,7 @@ export function ApprovalsView() {
       <div className="space-y-4">
         <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
           <Sliders className="w-4 h-4 text-blue-700" />
-          Pending System Settings Approvals ({settingsVersions.length})
+          {t(lang, 'pendingSettingsApprovals')} ({settingsVersions.length})
         </h2>
 
         {settingsVersions.map((sv) => {
@@ -250,15 +366,24 @@ export function ApprovalsView() {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {keys.map((k) => {
-                      const oldV = JSON.stringify(activeObj[k]);
-                      const newV = JSON.stringify(draftObj[k]);
-                      const changed = oldV !== newV;
+                      const oldV = formatSettingValue(activeObj[k]);
+                      const newV = formatSettingValue(draftObj[k]);
+                      const changed = JSON.stringify(activeObj[k]) !== JSON.stringify(draftObj[k]);
                       return (
                         <tr key={k} className={changed ? 'bg-amber-50/60' : ''}>
-                          <td className="py-2 px-4 mono-code font-semibold text-slate-800">{k}</td>
-                          <td className="py-2 px-4 mono-code text-slate-600">{oldV}</td>
-                          <td className="py-2 px-4 mono-code font-bold text-blue-900">
-                            {newV} {changed && <span className="ml-1 text-amber-700">(Changed)</span>}
+                          <td className="py-2.5 px-4 mono-code font-semibold text-slate-800 align-top whitespace-nowrap">
+                            {k}
+                          </td>
+                          <td className="py-2.5 px-4 mono-code text-slate-600 align-top max-w-xs">
+                            <pre className="whitespace-pre-wrap break-words font-mono text-[11px]">{oldV}</pre>
+                          </td>
+                          <td className="py-2.5 px-4 mono-code font-bold text-blue-900 align-top max-w-xs">
+                            <pre className="whitespace-pre-wrap break-words font-mono text-[11px]">{newV}</pre>
+                            {changed && (
+                              <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px]">
+                                Changed
+                              </span>
+                            )}
                           </td>
                         </tr>
                       );
@@ -268,36 +393,144 @@ export function ApprovalsView() {
               </div>
 
               {canApprove && (
-                <div className="flex flex-wrap items-center gap-3">
-                  <input
-                    type="text"
-                    value={comments[sv.id] || ''}
-                    onChange={(e) => setComments((p) => ({ ...p, [sv.id]: e.target.value }))}
-                    placeholder="Mandatory approval / rejection comment..."
-                    className="flex-1 min-w-[240px] px-3.5 py-2 rounded-xl border border-slate-200 text-xs"
-                  />
-                  <button
-                    type="button"
-                    disabled={selfAuthored}
-                    onClick={() => decideSettings(sv.id, 'REJECT')}
-                    className="px-4 py-2 rounded-xl border border-rose-300 bg-rose-50 text-rose-800 text-xs font-bold disabled:opacity-40"
+                <div className="space-y-2">
+                  <label
+                    htmlFor={`settings-comment-${sv.id}`}
+                    className="block text-[11px] font-bold text-slate-600"
                   >
-                    Reject
-                  </button>
-                  <button
-                    type="button"
-                    disabled={selfAuthored}
-                    onClick={() => decideSettings(sv.id, 'APPROVE')}
-                    className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-40"
-                  >
-                    Approve & Activate Settings
-                  </button>
+                    Approval / Rejection Comment <span className="text-rose-600">*</span> (min 3 characters)
+                  </label>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <input
+                      id={`settings-comment-${sv.id}`}
+                      type="text"
+                      required
+                      aria-required="true"
+                      value={comments[sv.id] || ''}
+                      onChange={(e) => setComments((p) => ({ ...p, [sv.id]: e.target.value }))}
+                      placeholder="Mandatory approval / rejection comment..."
+                      className="flex-1 min-w-[240px] px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:border-blue-600 focus:outline-none"
+                    />
+                      <button
+                        type="button"
+                        disabled={selfAuthored || decidingId === sv.id}
+                        onClick={() =>
+                          requestDecision(
+                            'SETTINGS',
+                            sv.id,
+                            'REJECT',
+                            `System Settings v${sv.version_number}`,
+                            sv.change_summary || 'System governance settings update',
+                            `Rejecting keeps System Settings v${activeSettings?.version_number || 1} ACTIVE with zero threshold changes.`
+                          )
+                        }
+                        className="px-4 py-2 rounded-xl border border-rose-300 bg-rose-50 text-rose-800 text-xs font-bold disabled:opacity-40"
+                      >
+                        {t(lang, 'rejectBtn')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={selfAuthored || decidingId === sv.id}
+                        onClick={() => {
+                          const changedCount = keys.filter(
+                            (k) => JSON.stringify(activeObj[k]) !== JSON.stringify(draftObj[k])
+                          ).length;
+                          requestDecision(
+                            'SETTINGS',
+                            sv.id,
+                            'APPROVE',
+                            `System Settings v${sv.version_number}`,
+                            sv.change_summary || 'System governance settings update',
+                            `Activating System Settings v${sv.version_number} immediately updates ${changedCount} bank-wide configuration setting(s) and supersedes v${activeSettings?.version_number || 1}.`
+                          );
+                        }}
+                        className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-40"
+                      >
+                        {t(lang, 'approveActivateSettingsBtn')}
+                      </button>
+                  </div>
                 </div>
               )}
             </div>
           );
         })}
       </div>
+
+      {/* Explicit Confirmation Modal */}
+      {pendingConfirm && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="approval-confirm-title"
+        >
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                  pendingConfirm.decision === 'APPROVE'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-rose-100 text-rose-800'
+                }`}
+              >
+                {pendingConfirm.decision === 'APPROVE' ? (
+                  <CheckCircle2 className="w-5 h-5" />
+                ) : (
+                  <XCircle className="w-5 h-5" />
+                )}
+              </div>
+              <div>
+                <h3 id="approval-confirm-title" className="text-base font-extrabold text-slate-900">
+                  {pendingConfirm.decision === 'APPROVE'
+                    ? t(lang, 'confirmActivationTitle')
+                    : t(lang, 'confirmRejectionTitle')}
+                </h3>
+                <p className="text-xs text-slate-600 mt-1">
+                  <strong>{pendingConfirm.title}</strong> — {pendingConfirm.subtitle}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 leading-relaxed">
+              {pendingConfirm.impactText}
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+              <div className="text-[11px] font-bold uppercase text-slate-600">
+                {t(lang, 'recordedCommentLabel')}
+              </div>
+              <div className="font-semibold text-slate-900 mt-0.5">{pendingConfirm.comment}</div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={decidingId === pendingConfirm.id}
+                onClick={() => setPendingConfirm(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                {t(lang, 'confirmCancel')}
+              </button>
+              <button
+                type="button"
+                disabled={decidingId === pendingConfirm.id}
+                onClick={executeConfirmedDecision}
+                className={`px-5 py-2 rounded-xl text-white text-xs font-bold disabled:opacity-50 ${
+                  pendingConfirm.decision === 'APPROVE'
+                    ? 'bg-emerald-700 hover:bg-emerald-800'
+                    : 'bg-rose-700 hover:bg-rose-800'
+                }`}
+              >
+                {decidingId === pendingConfirm.id
+                  ? t(lang, 'executing')
+                  : pendingConfirm.decision === 'APPROVE'
+                    ? t(lang, 'confirmApproveBtn')
+                    : t(lang, 'confirmRejectBtn')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

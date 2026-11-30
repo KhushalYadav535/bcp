@@ -22,7 +22,6 @@ import {
 } from 'lucide-react';
 import { usePortal } from '@/context/PortalContext';
 import { ROLE_LABELS, t } from '@/lib/i18n';
-import { apiFetch } from '@/lib/api';
 
 export type NavTab =
   | 'dashboard'
@@ -59,8 +58,10 @@ export function AppShell({
     syncOfflineQueue,
     notifications,
     unreadCount,
-    refreshNotifications,
+    markNotificationRead,
+    markAllNotificationsRead,
     logout,
+    loggingOut,
   } = usePortal();
 
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -129,8 +130,7 @@ export function AppShell({
   };
 
   const handleMarkAllRead = async () => {
-    await apiFetch('/api/admin/notifications/read-all', { method: 'POST' });
-    await refreshNotifications();
+    await markAllNotificationsRead();
   };
 
   const activeScope = roles.find((r) => r.role === activeRole);
@@ -188,11 +188,11 @@ export function AppShell({
             ))}
           </select>
           {activeScope && (
-            <div className="text-[11px] text-slate-500 flex items-center justify-between">
+            <div className="text-[11px] text-slate-600 flex items-center justify-between">
               <span>
-                Scope:{' '}
-                <strong className="text-slate-700">
-                  {activeScope.branch_name || activeScope.region_name || 'Bank-Wide'}
+                {t(lang, 'scopeLabel')}:{' '}
+                <strong className="text-slate-800">
+                  {activeScope.branch_name || activeScope.region_name || t(lang, 'bankWideScope')}
                 </strong>
               </span>
             </div>
@@ -240,12 +240,17 @@ export function AppShell({
             </div>
             <button
               type="button"
+              disabled={loggingOut}
               onClick={logout}
-              className="p-2 rounded-lg text-slate-500 hover:text-rose-700 hover:bg-rose-50 transition"
-              title={t(lang, 'signOut')}
+              className="p-2 rounded-lg text-slate-500 hover:text-rose-700 hover:bg-rose-50 transition disabled:opacity-50"
+              title={loggingOut ? 'Signing out...' : t(lang, 'signOut')}
               aria-label={t(lang, 'signOut')}
             >
-              <LogOut className="w-4 h-4" />
+              {loggingOut ? (
+                <RefreshCw className="w-4 h-4 animate-spin text-rose-700" />
+              ) : (
+                <LogOut className="w-4 h-4" />
+              )}
             </button>
           </div>
         </div>
@@ -308,9 +313,9 @@ export function AppShell({
               type="button"
               onClick={() => setLang(lang === 'en' ? 'hi' : 'en')}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
-              aria-label="Switch language between English and Hindi"
+              aria-label={`${lang === 'en' ? 'EN | हिंदी' : 'हिंदी | EN'} — Switch language`}
             >
-              <Globe className="w-3.5 h-3.5 text-blue-700" />
+              <Globe className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
               {lang === 'en' ? 'EN | हिंदी' : 'हिंदी | EN'}
             </button>
 
@@ -320,39 +325,56 @@ export function AppShell({
                 type="button"
                 onClick={() => setNotifDrawer(!notifDrawer)}
                 className="relative p-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                aria-label="Toggle alerts drawer"
               >
-                <Bell className="w-4 h-4" />
+                <Bell className="w-4 h-4" aria-hidden="true" />
+                <span className="sr-only">
+                  {t(lang, 'recentAlerts')} ({unreadCount} {t(lang, 'unreadLabel')})
+                </span>
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-700 text-white text-[10px] font-bold flex items-center justify-center"
+                  >
                     {unreadCount}
                   </span>
                 )}
               </button>
 
               {notifDrawer && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl border border-slate-200 shadow-xl p-4 z-50">
+                <div
+                  role="region"
+                  aria-label={t(lang, 'recentAlerts')}
+                  className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl border border-slate-200 shadow-xl p-4 z-50"
+                >
                   <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                     <span className="text-xs font-bold text-slate-900">
-                      Recent Alerts ({unreadCount} unread)
+                      {t(lang, 'recentAlerts')} ({unreadCount} {t(lang, 'unreadLabel')} • {notifications.length} {t(lang, 'totalLabel')})
                     </span>
                     <button
                       type="button"
                       onClick={handleMarkAllRead}
                       className="text-xs font-semibold text-blue-700 hover:underline"
                     >
-                      Mark all read
+                      {t(lang, 'markAllRead')}
                     </button>
                   </div>
                   <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 mt-1">
                     {notifications.length === 0 ? (
-                      <div className="py-6 text-center text-xs text-slate-400">No alerts</div>
+                      <div className="py-6 text-center text-xs text-slate-600">{t(lang, 'noAlerts')}</div>
                     ) : (
                       notifications.slice(0, 8).map((n) => (
-                        <div key={n.id} className="py-2.5 text-xs space-y-0.5">
+                        <div key={n.id} className="py-2.5 text-xs space-y-1">
                           <div className="font-bold text-slate-900 flex items-center justify-between gap-2">
                             <span>{lang === 'hi' && n.title_hi ? n.title_hi : n.title}</span>
-                            {!n.is_read && <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />}
+                            {!n.is_read && (
+                              <button
+                                type="button"
+                                onClick={() => markNotificationRead(n.id)}
+                                className="text-[10px] font-bold text-blue-700 hover:underline shrink-0"
+                              >
+                                {t(lang, 'markRead')}
+                              </button>
+                            )}
                           </div>
                           <div className="text-slate-600">
                             {lang === 'hi' && n.message_hi ? n.message_hi : n.message}

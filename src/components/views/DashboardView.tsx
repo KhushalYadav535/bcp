@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -18,6 +18,7 @@ import { t } from '@/lib/i18n';
 import { GradeBadge, StatusBadge } from '@/components/StatusBadge';
 import { ScoreGauge, TrendLineChart } from '@/components/ScoreCharts';
 import { EvidenceLightbox } from '@/components/EvidenceLightbox';
+import { EvidenceImage } from '@/components/EvidenceImage';
 import { NavTab } from '@/components/AppShell';
 
 export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => void }) {
@@ -29,8 +30,10 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
   const [drillBranch, setDrillBranch] = useState<any>(null);
   const [selectedEvidence, setSelectedEvidence] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const requestSeqRef = useRef(0);
 
   const loadData = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     if (!isOnline) {
       setLoading(false);
       return;
@@ -42,21 +45,33 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
         apiFetch<any>(`/api/scoring/dashboard${qs}`),
         apiFetch<any>('/api/registers'),
       ]);
+      if (requestSeqRef.current !== seq) return;
       setScoringData(sc);
       setSummary(reg.summary);
 
       if (sc.branches?.length > 0) {
         const usage = await apiFetch<any>(`/api/evidence/usage/${sc.branches[0].id}`);
-        setStorageUsage(usage);
+        if (requestSeqRef.current === seq) {
+          setStorageUsage(usage);
+        }
+      } else {
+        setStorageUsage(null);
       }
     } catch {
       // handled cleanly
     } finally {
-      setLoading(false);
+      if (requestSeqRef.current === seq) {
+        setLoading(false);
+      }
     }
   }, [asOfDate, isOnline]);
 
   useEffect(() => {
+    setScoringData(null);
+    setSummary(null);
+    setStorageUsage(null);
+    setDrillBranch(null);
+    setLoading(true);
     loadData();
   }, [loadData, activeRole]);
 
@@ -68,10 +83,21 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
 
   if (loading && !scoringData) {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 animate-pulse">
-        {[1, 2, 3].map((i) => (
-          <div key={i} className="premium-card h-36 bg-white/60" />
-        ))}
+      <div className="space-y-5">
+        <div className="premium-card p-6 flex items-center justify-between gap-4 border-blue-200 bg-blue-50/40">
+          <div className="text-sm font-bold text-blue-950">
+            {t(lang, 'loadingRoleDashboard')} ({activeRole})
+          </div>
+          <span className="text-xs text-blue-700 animate-pulse font-semibold">
+            Fetching live database metrics
+          </span>
+        </div>
+        <div className="premium-card h-40 bg-white/70 animate-pulse" />
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 animate-pulse">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="premium-card h-28 bg-white/70" />
+          ))}
+        </div>
       </div>
     );
   }
@@ -84,8 +110,10 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
           <ScoreGauge
             score={scoringData?.bankScore ?? 0}
             grade={scoringData?.bankGrade ?? 'D'}
-            cappedByCriticalGap={scoringData?.branches?.some((b: any) => b.cappedByCriticalGap)}
+            rawGrade={scoringData?.bankRawGrade}
+            cappedByCriticalGap={scoringData?.bankCappedByCriticalGap ?? false}
             configVersion={scoringData?.scoringConfigVersion ?? 1}
+            lang={lang}
           />
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
@@ -175,39 +203,39 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="premium-card p-4">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>Total Perpetual Records</span>
+            <span>{t(lang, 'totalPerpetualRecords')}</span>
             <Layers className="w-4 h-4 text-blue-600" />
           </div>
           <div className="text-2xl font-extrabold text-slate-900 mt-2">{summary?.total ?? 0}</div>
-          <div className="text-xs text-slate-500 mt-1">Never closed, never deleted</div>
+          <div className="text-xs text-slate-600 mt-1">{t(lang, 'neverClosedNeverDeleted')}</div>
         </div>
         <div className="premium-card p-4">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>Accepted / Compliant</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+            <span>{t(lang, 'acceptedCompliant')}</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-700" />
           </div>
           <div className="text-2xl font-extrabold text-emerald-700 mt-2">
             {(summary?.accepted ?? 0) + (summary?.accepted_with_observation ?? 0)}
           </div>
-          <div className="text-xs text-slate-500 mt-1">
-            {summary?.accepted_with_observation ?? 0} with observation
+          <div className="text-xs text-slate-600 mt-1">
+            {summary?.accepted_with_observation ?? 0} {t(lang, 'withObservation')}
           </div>
         </div>
         <div className="premium-card p-4">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>Due for Refresh / Returned</span>
-            <AlertTriangle className="w-4 h-4 text-amber-600" />
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+            <span>{t(lang, 'dueForRefreshReturned')}</span>
+            <AlertTriangle className="w-4 h-4 text-amber-700" />
           </div>
           <div className="text-2xl font-extrabold text-amber-700 mt-2">
             {(summary?.due_for_refresh ?? 0) + (summary?.returned_to_branch ?? 0)}
           </div>
-          <div className="text-xs text-slate-500 mt-1">
-            {summary?.repeat_returns_3x ?? 0} repeat-returned (3x/90d)
+          <div className="text-xs text-slate-600 mt-1">
+            {summary?.repeat_returns_3x ?? 0} {t(lang, 'repeatReturnedLabel')}
           </div>
         </div>
         <div className="premium-card p-4">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>Branch Evidence Storage</span>
+            <span>{t(lang, 'branchEvidenceStorage')}</span>
             <HardDrive className="w-4 h-4 text-indigo-600" />
           </div>
           <div className="text-2xl font-extrabold text-slate-900 mt-2">
@@ -228,10 +256,10 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
             <div>
               <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                 <Activity className="w-4 h-4 text-blue-700" />
-                Compliance Score Trajectory (Point-in-Time Reconstructed)
+                {t(lang, 'scoreTrajectoryTitle')}
               </h2>
-              <p className="text-xs text-slate-500">
-                Mean branch score calculated from immutable accepted decision history
+              <p className="text-xs text-slate-600">
+                {t(lang, 'scoreTrajectorySub')}
               </p>
             </div>
             <span className="mono-code text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">
@@ -242,28 +270,27 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
         </div>
 
         <div className="lg:col-span-5 premium-card p-5 space-y-3">
-          <h2 className="text-sm font-bold text-slate-900">Category Compliance Ranking</h2>
+          <h2 className="text-sm font-bold text-slate-900">{t(lang, 'categoryRankingTitle')}</h2>
           <div className="space-y-3 pt-1">
             {(scoringData?.categoryRanking || []).map((cat: any) => (
               <div key={cat.category} className="space-y-1">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-slate-800">{cat.category}</span>
                   <span className="mono-code font-bold text-slate-900">
-                    {cat.meanScore.toFixed(1)}%{' '}
-                    <span className="text-slate-400 font-normal">
-                      ({cat.acceptedCount}/{cat.totalCount})
+                    {cat.meanScore.toFixed(1)}% score{' '}
+                    <span className="text-slate-500 font-normal">
+                      • {cat.acceptedCount}/{cat.totalCount} accepted
                     </span>
                   </span>
                 </div>
                 <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
                   <div
-                    className={`h-full rounded-full ${
-                      cat.meanScore >= 85
-                        ? 'bg-emerald-500'
-                        : cat.meanScore >= 65
-                          ? 'bg-blue-600'
-                          : 'bg-amber-500'
-                    }`}
+                    className={`h-full rounded-full ${cat.meanScore >= 85
+                      ? 'bg-emerald-500'
+                      : cat.meanScore >= 65
+                        ? 'bg-blue-600'
+                        : 'bg-amber-500'
+                      }`}
                     style={{ width: `${Math.min(100, cat.meanScore)}%` }}
                   />
                 </div>
@@ -278,10 +305,10 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
         <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/60">
           <div>
             <h2 className="text-sm font-bold text-slate-900">
-              Branch Scoreboard & Management Photo Drill-Down
+              {t(lang, 'branchScoreboardTitle')}
             </h2>
-            <p className="text-xs text-slate-500">
-              Click any branch to drill down from score to accepted records and actual stamped evidence photos.
+            <p className="text-xs text-slate-600">
+              {t(lang, 'branchScoreboardSub')}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -299,14 +326,14 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 bg-slate-50/40">
-                <th className="py-3 px-5">Branch</th>
-                <th className="py-3 px-4">Region / Category</th>
-                <th className="py-3 px-4">Score</th>
-                <th className="py-3 px-4">Grade</th>
-                <th className="py-3 px-4">Accepted Coverage</th>
-                <th className="py-3 px-4">Critical Gaps</th>
-                <th className="py-3 px-5 text-right">Drill-Down</th>
+              <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-600 bg-slate-50/40">
+                <th className="py-3 px-5">{t(lang, 'branchCol')}</th>
+                <th className="py-3 px-4">{t(lang, 'regionCatCol')}</th>
+                <th className="py-3 px-4">{t(lang, 'scoreCol')}</th>
+                <th className="py-3 px-4">{t(lang, 'gradeCol')}</th>
+                <th className="py-3 px-4">{t(lang, 'acceptedCoverageCol')}</th>
+                <th className="py-3 px-4">{t(lang, 'criticalGapsCol')}</th>
+                <th className="py-3 px-5 text-right">{t(lang, 'drillDownCol')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -314,7 +341,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
                 <tr key={b.id} className="hover:bg-blue-50/30 transition">
                   <td className="py-3.5 px-5">
                     <div className="font-bold text-slate-900">{lang === 'hi' && b.name_hi ? b.name_hi : b.name}</div>
-                    <div className="text-xs mono-code text-slate-500">{b.code}</div>
+                    <div className="text-xs mono-code text-slate-600">{b.code}</div>
                   </td>
                   <td className="py-3.5 px-4 text-xs text-slate-600">
                     <div className="font-semibold text-slate-800">{b.region_name}</div>
@@ -324,18 +351,18 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
                     {b.score.toFixed(1)}%
                   </td>
                   <td className="py-3.5 px-4">
-                    <GradeBadge grade={b.grade} capped={b.cappedByCriticalGap} />
+                    <GradeBadge grade={b.grade} capped={b.cappedByCriticalGap} lang={lang} />
                   </td>
                   <td className="py-3.5 px-4 text-xs text-slate-700 font-medium">
-                    {b.acceptedCount} / {b.totalApplicable} accepted
+                    {b.acceptedCount} / {b.totalApplicable} {lang === 'hi' ? 'स्वीकृत' : 'accepted'}
                   </td>
                   <td className="py-3.5 px-4">
                     {b.criticalGapCount > 0 ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
-                        <ShieldAlert className="w-3.5 h-3.5" /> {b.criticalGapCount} gap(s)
+                        <ShieldAlert className="w-3.5 h-3.5" /> {b.criticalGapCount} {lang === 'hi' ? 'अंतर' : 'gap(s)'}
                       </span>
                     ) : (
-                      <span className="text-xs font-semibold text-emerald-700">Zero critical gaps</span>
+                      <span className="text-xs font-semibold text-emerald-700">{t(lang, 'zeroCriticalGaps')}</span>
                     )}
                   </td>
                   <td className="py-3.5 px-5 text-right">
@@ -344,7 +371,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
                       onClick={() => openBranchDrillDown(b.id)}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-blue-700"
                     >
-                      Inspect Photos <ArrowUpRight className="w-3.5 h-3.5" />
+                      {t(lang, 'inspectPhotos')} <ArrowUpRight className="w-3.5 h-3.5" />
                     </button>
                   </td>
                 </tr>
@@ -362,17 +389,17 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
               <h3 className="text-base font-extrabold text-slate-900">
                 Drill-Down: {drillBranch.branch.code} — {drillBranch.branch.name}
               </h3>
-              <p className="text-xs text-slate-500">
-                Score: <strong>{drillBranch.score.score}%</strong> (Grade {drillBranch.score.grade}) •
-                Scoring Config v{drillBranch.score.scoringConfigVersion}
+              <p className="text-xs text-slate-600">
+                {t(lang, 'scoreCol')}: <strong>{drillBranch.score.score}%</strong> (Grade {drillBranch.score.grade}) •
+                {t(lang, 'scoringVersion')} v{drillBranch.score.scoringConfigVersion}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setDrillBranch(null)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50"
+              className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
             >
-              Close Drill-Down
+              {t(lang, 'closeDrillDown')}
             </button>
           </div>
 
@@ -393,7 +420,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
                         {rec.record_code}
                       </div>
                       <div className="text-xs font-bold text-slate-900 mt-0.5">
-                        {rec.parameter_title}
+                        {lang === 'hi' && rec.parameter_title_hi ? rec.parameter_title_hi : rec.parameter_title}
                       </div>
                     </div>
                     <StatusBadge status={rec.lifecycle_status} lang={lang} />
@@ -403,13 +430,15 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
                     <button
                       type="button"
                       onClick={() => setSelectedEvidence(firstPhoto)}
-                      className="block w-full rounded-lg overflow-hidden border border-slate-200 bg-white group relative"
+                      className="block w-full h-36 rounded-lg overflow-hidden border border-slate-200 bg-white group relative"
                     >
-                      <img
+                      <EvidenceImage
                         src={`${API_BASE}/api/evidence/${firstPhoto.id}/file?token=${encodeURIComponent(
                           token || ''
                         )}`}
                         alt={rec.record_code}
+                        retryLabel={t(lang, 'retryPhoto')}
+                        failedLabel={t(lang, 'photoUnavailable')}
                         className="w-full h-36 object-cover group-hover:scale-[1.02] transition"
                       />
                       <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-slate-900/80 text-white text-[10px] font-semibold flex items-center gap-1">
@@ -417,8 +446,8 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
                       </span>
                     </button>
                   ) : (
-                    <div className="h-36 rounded-lg border border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-400">
-                      No captured evidence photo yet
+                    <div className="h-36 rounded-lg border border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-600">
+                      {t(lang, 'noCapturedEvidenceYet')}
                     </div>
                   )}
                 </div>

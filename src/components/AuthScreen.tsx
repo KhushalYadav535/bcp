@@ -4,6 +4,10 @@ import React, { useState } from 'react';
 import { ShieldCheck, KeyRound, Smartphone, ArrowRight, Globe, Building2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
+import { localizeMessage, t } from '@/lib/i18n';
+
+const SHOW_DEV_OTP =
+  process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_SHOW_DEV_OTP === 'true';
 
 const DEMO_PERSONAS = [
   {
@@ -76,7 +80,7 @@ export function AuthScreen() {
   const { setSession, lang, setLang } = usePortal();
   const [mode, setMode] = useState<'SSO' | 'OTP'>('SSO');
   const [ssoProtocol, setSsoProtocol] = useState<'SSO_OIDC' | 'SSO_SAML'>('SSO_OIDC');
-  const [identifier, setIdentifier] = useState('aarav.mehta@demobank.in');
+  const [identifier, setIdentifier] = useState('');
   const [deviceFp, setDeviceFp] = useState('web-portal-trusted-device');
   const [challengeId, setChallengeId] = useState<string>('');
   const [challengePurpose, setChallengePurpose] = useState<'LOGIN' | 'MFA' | 'DEVICE_BIND'>('LOGIN');
@@ -84,16 +88,23 @@ export function AuthScreen() {
   const [devOtpHint, setDevOtpHint] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [signingPersona, setSigningPersona] = useState('');
 
-  async function handleSsoSignIn(targetId = identifier, skipMfa = false) {
+  async function handleSsoSignIn(targetId = identifier, skipMfa = false, empCode = '') {
+    const cleanId = targetId.trim();
+    if (!cleanId) {
+      setError('Enter your Employee Code or Bank Email, or click a demo role card on the right.');
+      return;
+    }
     setError('');
     setLoading(true);
+    setSigningPersona(empCode);
     try {
       const res = await apiFetch<any>('/api/auth/sso/login', {
         method: 'POST',
         body: JSON.stringify({
           protocol: ssoProtocol,
-          identifier: targetId,
+          identifier: cleanId,
           skipMfaForDemo: skipMfa,
           deviceFingerprint: deviceFp,
           deviceName: 'Corporate Browser',
@@ -105,28 +116,36 @@ export function AuthScreen() {
       } else if (res.status === 'MFA_REQUIRED' || res.status === 'DEVICE_BIND_REQUIRED') {
         setChallengeId(res.challengeId);
         setChallengePurpose(res.status === 'MFA_REQUIRED' ? 'MFA' : 'DEVICE_BIND');
-        setDevOtpHint(res.devOtpHint || '');
-        setOtp(res.devOtpHint || '');
+        const hint = SHOW_DEV_OTP ? res.devOtpHint || '' : '';
+        setDevOtpHint(hint);
+        setOtp(hint);
       }
     } catch (err: any) {
       setError(err.message);
     } finally {
       setLoading(false);
+      setSigningPersona('');
     }
   }
 
   async function handleRequestOtp() {
+    const cleanId = identifier.trim();
+    if (!cleanId) {
+      setError('Enter your Employee Code or Bank Email first to request a login OTP.');
+      return;
+    }
     setError('');
     setLoading(true);
     try {
       const res = await apiFetch<any>('/api/auth/otp/request', {
         method: 'POST',
-        body: JSON.stringify({ identifier }),
+        body: JSON.stringify({ identifier: cleanId }),
       });
       setChallengeId(res.challengeId);
       setChallengePurpose('LOGIN');
-      setDevOtpHint(res.devOtpHint || '');
-      setOtp(res.devOtpHint || '');
+      const hint = SHOW_DEV_OTP ? res.devOtpHint || '' : '';
+      setDevOtpHint(hint);
+      setOtp(hint);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -156,8 +175,9 @@ export function AuthScreen() {
       } else if (res.status === 'MFA_REQUIRED' || res.status === 'DEVICE_BIND_REQUIRED') {
         setChallengeId(res.challengeId);
         setChallengePurpose(res.status === 'MFA_REQUIRED' ? 'MFA' : 'DEVICE_BIND');
-        setDevOtpHint(res.devOtpHint || '');
-        setOtp(res.devOtpHint || '');
+        const hint = SHOW_DEV_OTP ? res.devOtpHint || '' : '';
+        setDevOtpHint(hint);
+        setOtp(hint);
       }
     } catch (err: any) {
       setError(err.message);
@@ -167,7 +187,7 @@ export function AuthScreen() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col justify-center py-10 px-4 sm:px-8">
+    <main id="main-content" className="min-h-screen flex flex-col justify-center py-10 px-4 sm:px-8">
       <div className="max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left: Executive Brand & Auth Card */}
         <div className="lg:col-span-5 premium-card p-7 space-y-6">
@@ -178,10 +198,10 @@ export function AuthScreen() {
               </div>
               <div>
                 <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">
-                  {lang === 'hi' ? 'शाखा अनुपालन पोर्टल' : 'Branch Compliance Portal'}
+                  {t(lang, 'portalTitle')}
                 </h1>
-                <p className="text-xs text-slate-500 font-medium">
-                  RBI Perpetual Register • Baseline v3.0
+                <p className="text-xs text-slate-600 font-medium">
+                  {t(lang, 'authSubtitle')}
                 </p>
               </div>
             </div>
@@ -204,10 +224,10 @@ export function AuthScreen() {
                 setChallengeId('');
               }}
               className={`py-2 rounded-lg text-xs font-bold transition ${
-                mode === 'SSO' ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-600'
+                mode === 'SSO' ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-700'
               }`}
             >
-              Bank SSO (OIDC / SAML)
+              {t(lang, 'ssoTab')}
             </button>
             <button
               type="button"
@@ -216,10 +236,10 @@ export function AuthScreen() {
                 setChallengeId('');
               }}
               className={`py-2 rounded-lg text-xs font-bold transition ${
-                mode === 'OTP' ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-600'
+                mode === 'OTP' ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-700'
               }`}
             >
-              Local OTP Fallback
+              {t(lang, 'otpTab')}
             </button>
           </div>
 
@@ -228,7 +248,7 @@ export function AuthScreen() {
               role="alert"
               className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
             >
-              {error}
+              {localizeMessage(error, lang)}
             </div>
           )}
 
@@ -263,7 +283,7 @@ export function AuthScreen() {
                   htmlFor="login-identifier"
                   className="block text-xs font-semibold text-slate-700 mb-1.5"
                 >
-                  Employee Code or Bank Email
+                  {t(lang, 'empEmailLabel')}
                 </label>
                 <input
                   id="login-identifier"
@@ -271,7 +291,7 @@ export function AuthScreen() {
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 bg-white focus:border-blue-600 focus:outline-none"
-                  placeholder="aarav.mehta@demobank.in or EMP-BR001"
+                  placeholder={t(lang, 'empEmailPlaceholder')}
                 />
               </div>
 
@@ -280,10 +300,10 @@ export function AuthScreen() {
                   htmlFor="device-fp"
                   className="block text-xs font-semibold text-slate-700 mb-1.5"
                 >
-                  Bound Device Fingerprint
+                  {t(lang, 'deviceFpLabel')}
                 </label>
                 <div className="flex items-center gap-2">
-                  <Smartphone className="w-4 h-4 text-slate-400 shrink-0" />
+                  <Smartphone className="w-4 h-4 text-slate-500 shrink-0" />
                   <input
                     id="device-fp"
                     type="text"
@@ -292,8 +312,10 @@ export function AuthScreen() {
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs mono-code text-slate-700"
                   />
                 </div>
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Change fingerprint to test OTP-verified new device binding.
+                <p className="text-[11px] text-slate-600 mt-1">
+                  {lang === 'hi'
+                    ? 'नए डिवाइस OTP बाइंडिंग का परीक्षण करने के लिए फ़िंगरप्रिंट बदलें।'
+                    : 'Change fingerprint to test OTP-verified new device binding.'}
                 </p>
               </div>
 
@@ -304,7 +326,9 @@ export function AuthScreen() {
                   onClick={() => handleSsoSignIn(identifier, false)}
                   className="w-full py-2.5 px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
                 >
-                  Sign In via {ssoProtocol === 'SSO_OIDC' ? 'Bank OIDC' : 'Bank SAML'}
+                  {loading && !signingPersona
+                    ? t(lang, 'connectingIdp')
+                    : `${t(lang, 'signInVia')} ${ssoProtocol === 'SSO_OIDC' ? 'OIDC' : 'SAML'}`}
                   <ArrowRight className="w-4 h-4" />
                 </button>
               ) : (
@@ -315,7 +339,7 @@ export function AuthScreen() {
                   className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
                 >
                   <KeyRound className="w-4 h-4" />
-                  Send Local Login OTP
+                  {t(lang, 'sendLoginOtp')}
                 </button>
               )}
             </div>
@@ -330,7 +354,7 @@ export function AuthScreen() {
                       : 'Verify One-Time Password'}
                 </div>
                 <div>Enter the 6-digit OTP issued for your identity.</div>
-                {devOtpHint && (
+                {SHOW_DEV_OTP && devOtpHint && (
                   <div className="mono-code font-bold text-blue-800 pt-1">
                     Dev Mode OTP Hint: {devOtpHint}
                   </div>
@@ -377,36 +401,41 @@ export function AuthScreen() {
             <div>
               <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
                 <Building2 className="w-5 h-5 text-blue-700" />
-                Instant Role Persona Access (All 7 Roles)
+                {t(lang, 'quickRoleAccessTitle')}
               </h2>
-              <p className="text-xs text-slate-500">
-                Click any bank role below to sign in instantly with its real data scope & RBAC privileges.
+              <p className="text-xs text-slate-600">
+                {t(lang, 'quickRoleAccessSub')}
               </p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {DEMO_PERSONAS.map((p) => (
-              <button
-                key={p.emp}
-                type="button"
-                disabled={loading}
-                onClick={() => handleSsoSignIn(p.email, true)}
-                className={`text-left p-4 rounded-2xl border transition premium-card-hover bg-white ${p.color}`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="mono-code text-[11px] font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700">
-                    {p.emp}
-                  </span>
-                  <span className="text-[11px] font-semibold text-blue-800">{p.badge}</span>
-                </div>
-                <div className="mt-2 font-bold text-slate-900 text-sm">{p.name}</div>
-                <div className="text-xs text-slate-600 mt-0.5">{p.role}</div>
-              </button>
-            ))}
+            {DEMO_PERSONAS.map((p) => {
+              const isSigning = loading && signingPersona === p.emp;
+              return (
+                <button
+                  key={p.emp}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleSsoSignIn(p.email, true, p.emp)}
+                  className={`text-left p-4 rounded-2xl border transition premium-card-hover bg-white disabled:opacity-60 ${p.color}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="mono-code text-[11px] font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700">
+                      {p.emp}
+                    </span>
+                    <span className="text-[11px] font-semibold text-blue-800">
+                      {isSigning ? t(lang, 'signingIn') : p.badge}
+                    </span>
+                  </div>
+                  <div className="mt-2 font-bold text-slate-900 text-sm">{p.name}</div>
+                  <div className="text-xs text-slate-700 mt-0.5">{p.role}</div>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

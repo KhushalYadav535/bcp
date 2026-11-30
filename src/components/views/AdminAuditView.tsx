@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, API_BASE } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
-import { t } from '@/lib/i18n';
+import { localizeMessage, t } from '@/lib/i18n';
 
 export function AdminAuditView() {
   const { lang, activeRole } = usePortal();
@@ -32,44 +32,66 @@ export function AdminAuditView() {
   const [csvResult, setCsvResult] = useState<any>(null);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [verifying, setVerifying] = useState(false);
 
   const loadData = useCallback(async () => {
-    const [logsRes, verifyRes, usersRes, brRes, devRes, setRes, eeRes] = await Promise.all([
-      apiFetch<any>('/api/admin/audit/logs'),
-      apiFetch<any>('/api/admin/audit/verify'),
-      apiFetch<any>('/api/admin/users'),
-      apiFetch<any>('/api/admin/branches'),
-      apiFetch<any>('/api/auth/devices'),
-      apiFetch<any>('/api/admin/settings'),
-      apiFetch<any>('/api/admin/exit-exports').catch(() => ({ exitExports: [] })),
-    ]);
-    setLogs(logsRes.logs || []);
-    setChainStatus(verifyRes);
-    setUsers(usersRes.users || []);
-    setBranches(brRes.branches || []);
-    setDevices(devRes.devices || []);
-    setActiveSettings(setRes.active);
-    setExitExports(eeRes.exitExports || []);
-    if (setRes.active && !settingsJson) {
-      setSettingsJson(JSON.stringify(setRes.active.settings, null, 2));
+    setLoading(true);
+    try {
+      const [logsRes, verifyRes, usersRes, brRes, devRes, setRes, eeRes] = await Promise.all([
+        apiFetch<any>('/api/admin/audit/logs'),
+        apiFetch<any>('/api/admin/audit/verify'),
+        apiFetch<any>('/api/admin/users'),
+        apiFetch<any>('/api/admin/branches'),
+        apiFetch<any>('/api/auth/devices'),
+        apiFetch<any>('/api/admin/settings'),
+        apiFetch<any>('/api/admin/exit-exports').catch(() => ({ exitExports: [] })),
+      ]);
+      setLogs(logsRes.logs || []);
+      setChainStatus(verifyRes);
+      setUsers(usersRes.users || []);
+      setBranches(brRes.branches || []);
+      setDevices(devRes.devices || []);
+      setActiveSettings(setRes.active);
+      setExitExports(eeRes.exitExports || []);
+      if (setRes.active && !settingsJson) {
+        setSettingsJson(JSON.stringify(setRes.active.settings, null, 2));
+      }
+    } catch (e: any) {
+      setErr(e.message || 'Failed to load admin & audit data.');
+    } finally {
+      setLoading(false);
     }
   }, [settingsJson]);
 
   useEffect(() => {
     loadData();
-  }, [loadData]);
+  }, [loadData, activeRole]);
 
   const isAdmin = activeRole === 'SYSTEM_ADMIN';
   const token = typeof window !== 'undefined' ? localStorage.getItem('bcp_token') || '' : '';
 
   const handleVerifyChain = async () => {
-    const res = await apiFetch<any>('/api/admin/audit/verify');
-    setChainStatus(res);
-    setMsg(
-      res.valid
-        ? `Hash chain verified intact (${res.totalEntries} immutable audit entries)!`
-        : `Chain mismatch at entry ${res.brokenAtId}`
-    );
+    setErr('');
+    setMsg('');
+    setVerifying(true);
+    try {
+      const res = await apiFetch<any>('/api/admin/audit/verify');
+      setChainStatus(res);
+      if (res.valid) {
+        setMsg(`Hash chain verified intact (${res.totalEntries} immutable audit entries)!`);
+      } else {
+        setErr(
+          `Audit hash chain mismatch at entry #${res.brokenAtId}: ${
+            res.reason || 'Recorded entry hash does not match recomputed payload hash.'
+          }`
+        );
+      }
+    } catch (e: any) {
+      setErr(e.message || 'Hash chain verification failed');
+    } finally {
+      setVerifying(false);
+    }
   };
 
   const handleRunJobs = async () => {
@@ -145,8 +167,8 @@ export function AdminAuditView() {
         </div>
       )}
       {err && (
-        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold">
-          {err}
+        <div role="alert" className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold">
+          {localizeMessage(err, lang)}
         </div>
       )}
 
@@ -154,12 +176,12 @@ export function AdminAuditView() {
       <div className="flex flex-wrap items-center gap-2">
         {(
           [
-            ['AUDIT', 'Hash-Chained Audit Trail'],
-            ['USERS', 'Users & CSV Bulk Import'],
-            ['BRANCHES', 'Branch Master & CSV'],
-            ['DEVICES', 'Bound Devices'],
-            ['SETTINGS', 'Maker-Checker Settings'],
-            ['EXIT_EXPORTS', 'Exit Export (Dual Auth)'],
+            ['AUDIT', t(lang, 'auditTabLabel')],
+            ['USERS', t(lang, 'usersTabLabel')],
+            ['BRANCHES', t(lang, 'branchesTabLabel')],
+            ['DEVICES', t(lang, 'devicesTabLabel')],
+            ['SETTINGS', t(lang, 'settingsTabLabel')],
+            ['EXIT_EXPORTS', t(lang, 'exitExportsTabLabel')],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -189,8 +211,18 @@ export function AdminAuditView() {
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-sm font-extrabold text-slate-900">
-                  {chainStatus?.valid ? t(lang, 'chainValid') : 'Hash Chain Verification Pending'}
+                <div
+                  className={`text-sm font-extrabold ${
+                    chainStatus && !chainStatus.valid ? 'text-rose-800' : 'text-slate-900'
+                  }`}
+                >
+                  {loading && !chainStatus
+                    ? 'Loading Audit Hash Chain...'
+                    : chainStatus?.valid
+                      ? t(lang, 'chainValid')
+                      : chainStatus
+                        ? `Chain Mismatch at Entry #${chainStatus.brokenAtId}`
+                        : 'Hash Chain Verification Pending'}
                 </div>
                 <div className="text-xs text-slate-500 mono-code">
                   Entries: {chainStatus?.totalEntries ?? 0} • Tip Hash:{' '}
@@ -202,17 +234,18 @@ export function AdminAuditView() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                disabled={verifying}
                 onClick={handleVerifyChain}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"
               >
-                <CheckCircle2 className="w-3.5 h-3.5" /> {t(lang, 'verifyChain')}
+                <CheckCircle2 className="w-3.5 h-3.5" /> {verifying ? t(lang, 'verifying') : t(lang, 'verifyChain')}
               </button>
               <button
                 type="button"
                 onClick={handleRunJobs}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700"
               >
-                <Play className="w-3.5 h-3.5" /> Run SLA/Reminder Jobs
+                <Play className="w-3.5 h-3.5" /> {t(lang, 'runJobsBtn')}
               </button>
               <a
                 href={`${API_BASE}/api/admin/audit/export.csv?token=${encodeURIComponent(token)}`}
@@ -244,13 +277,13 @@ export function AdminAuditView() {
                 <tbody className="divide-y divide-slate-100">
                   {logs.slice(0, 60).map((l) => (
                     <tr key={l.id}>
-                      <td className="py-2.5 px-4 mono-code text-slate-500">{l.id}</td>
+                      <td className="py-2.5 px-4 mono-code text-slate-600">{l.id}</td>
                       <td className="py-2.5 px-4 text-slate-600">
                         {new Date(l.created_at).toLocaleString()}
                       </td>
                       <td className="py-2.5 px-4">
                         <span className="font-semibold text-slate-800">{l.actor_name || 'SYSTEM'}</span>
-                        <span className="text-slate-400 ml-1">({l.actor_role || 'JOB'})</span>
+                        <span className="text-slate-600 ml-1">({l.actor_role || 'JOB'})</span>
                       </td>
                       <td className="py-2.5 px-4">
                         <span className="mono-code font-bold text-blue-800">{l.action}</span>{' '}
@@ -412,8 +445,43 @@ export function AdminAuditView() {
                     <td className="py-3 px-4 mono-code">
                       {b.latitude.toFixed(4)}, {b.longitude.toFixed(4)}
                     </td>
-                    <td className="py-3 px-4 mono-code text-[11px]">
-                      {b.category} • {JSON.stringify(b.attributes)}
+                    <td className="py-3 px-4 text-xs">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 font-bold text-[10px]">
+                          {b.category}
+                        </span>
+                        {b.attributes?.hasCurrencyChest && (
+                          <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 font-semibold text-[10px]">
+                            Currency Chest
+                          </span>
+                        )}
+                        {b.attributes?.hasLockers && (
+                          <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 font-semibold text-[10px]">
+                            Lockers
+                          </span>
+                        )}
+                        {b.attributes?.hasOnSiteAtm && (
+                          <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 font-semibold text-[10px]">
+                            On-Site ATM
+                          </span>
+                        )}
+                        {Object.entries(b.attributes || {})
+                          .filter(
+                            ([k, v]) =>
+                              !['hasCurrencyChest', 'hasLockers', 'hasOnSiteAtm'].includes(k) &&
+                              v !== false &&
+                              v !== null &&
+                              v !== undefined
+                          )
+                          .map(([k, v]) => (
+                            <span
+                              key={k}
+                              className="px-2 py-0.5 rounded-full bg-slate-50 text-slate-600 border border-slate-200 text-[10px]"
+                            >
+                              {k}: {String(v)}
+                            </span>
+                          ))}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -490,8 +558,12 @@ export function AdminAuditView() {
             <p className="text-xs text-slate-500">
               Submitting changes creates a PENDING_APPROVAL version requiring HO Approver sign-off.
             </p>
+            <label htmlFor="settings-json-editor" className="block text-xs font-bold text-slate-700 mt-1">
+              Settings JSON Draft
+            </label>
           </div>
           <textarea
+            id="settings-json-editor"
             rows={12}
             value={settingsJson}
             onChange={(e) => setSettingsJson(e.target.value)}
@@ -500,6 +572,7 @@ export function AdminAuditView() {
           {isAdmin && (
             <div className="flex flex-wrap gap-3">
               <input
+                aria-label="Settings change summary for HO Approver"
                 type="text"
                 value={settingsSummary}
                 onChange={(e) => setSettingsSummary(e.target.value)}

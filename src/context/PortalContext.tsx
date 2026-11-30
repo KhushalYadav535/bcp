@@ -47,11 +47,14 @@ interface PortalContextType {
   notifications: any[];
   unreadCount: number;
   loadingAuth: boolean;
+  loggingOut: boolean;
   setSession: (payload: { token: string; user: AuthUser; roles: UserRoleInfo[]; activeRole: string }) => void;
   switchRole: (role: string) => void;
   setLang: (lang: Lang) => void;
   logout: () => Promise<void>;
   refreshNotifications: () => Promise<void>;
+  markNotificationRead: (id: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
   refreshOfflineQueue: () => Promise<void>;
   syncOfflineQueue: (forceResolveIds?: string[]) => Promise<{ synced: number; conflicts: number }>;
 }
@@ -70,6 +73,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [loadingAuth, setLoadingAuth] = useState<boolean>(true);
+  const [loggingOut, setLoggingOut] = useState<boolean>(false);
 
   const isOnline = networkOnline && !simulatedOffline;
 
@@ -91,11 +95,25 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isOnline]);
 
+  const markNotificationRead = useCallback(
+    async (id: string) => {
+      await apiFetch(`/api/admin/notifications/${id}/read`, { method: 'POST' });
+      await refreshNotifications();
+    },
+    [refreshNotifications]
+  );
+
+  const markAllNotificationsRead = useCallback(async () => {
+    await apiFetch('/api/admin/notifications/read-all', { method: 'POST' });
+    await refreshNotifications();
+  }, [refreshNotifications]);
+
   const loadSession = useCallback(async () => {
     const savedToken = localStorage.getItem('bcp_token');
     const savedRole = localStorage.getItem('bcp_active_role') || '';
     const savedLang = (localStorage.getItem('bcp_lang') as Lang) || 'en';
     setLangState(savedLang);
+    if (typeof document !== 'undefined') document.documentElement.lang = savedLang;
 
     if (!savedToken) {
       setLoadingAuth(false);
@@ -154,6 +172,8 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     (payload: { token: string; user: AuthUser; roles: UserRoleInfo[]; activeRole: string }) => {
       localStorage.setItem('bcp_token', payload.token);
       localStorage.setItem('bcp_active_role', payload.activeRole);
+      setNotifications([]);
+      setUnreadCount(0);
       setToken(payload.token);
       setUser(payload.user);
       setRoles(payload.roles);
@@ -174,6 +194,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   const setLang = useCallback((nextLang: Lang) => {
     setLangState(nextLang);
     localStorage.setItem('bcp_lang', nextLang);
+    if (typeof document !== 'undefined') document.documentElement.lang = nextLang;
     if (localStorage.getItem('bcp_token')) {
       apiFetch('/api/auth/preferences', {
         method: 'PATCH',
@@ -183,19 +204,24 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    setLoggingOut(true);
     try {
       if (localStorage.getItem('bcp_token')) {
         await apiFetch('/api/auth/logout', { method: 'POST' });
       }
     } catch {
       // ignore
+    } finally {
+      localStorage.removeItem('bcp_token');
+      localStorage.removeItem('bcp_active_role');
+      setToken(null);
+      setUser(null);
+      setRoles([]);
+      setActiveRole('');
+      setNotifications([]);
+      setUnreadCount(0);
+      setLoggingOut(false);
     }
-    localStorage.removeItem('bcp_token');
-    localStorage.removeItem('bcp_active_role');
-    setToken(null);
-    setUser(null);
-    setRoles([]);
-    setActiveRole('');
   }, []);
 
   const syncOfflineQueue = useCallback(
@@ -299,11 +325,14 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         notifications,
         unreadCount,
         loadingAuth,
+        loggingOut,
         setSession,
         switchRole,
         setLang,
         logout,
         refreshNotifications,
+        markNotificationRead,
+        markAllNotificationsRead,
         refreshOfflineQueue,
         syncOfflineQueue,
       }}

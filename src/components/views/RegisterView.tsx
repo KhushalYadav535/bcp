@@ -19,34 +19,42 @@ export function RegisterView() {
   const [actorFilter, setActorFilter] = useState('');
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [statementLoading, setStatementLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const loadRegister = useCallback(async () => {
     const cacheKey = `register:${activeRole}`;
-    if (!isOnline) {
-      const cached = await getOfflineCache<any>(cacheKey);
-      if (cached?.value) {
-        setRecords(cached.value.records || []);
-        setSummary(cached.value.summary || null);
+    setLoading(true);
+    try {
+      if (!isOnline) {
+        const cached = await getOfflineCache<any>(cacheKey);
+        if (cached?.value) {
+          setRecords(cached.value.records || []);
+          setSummary(cached.value.summary || null);
+        }
+        return;
       }
-      return;
-    }
 
-    const params = new URLSearchParams();
-    if (statusFilter) params.set('status', statusFilter);
-    if (actorFilter) params.set('actor', actorFilter);
-    if (search) params.set('search', search);
+      const params = new URLSearchParams();
+      if (statusFilter) params.set('status', statusFilter);
+      if (actorFilter) params.set('actor', actorFilter);
+      if (search) params.set('search', search);
 
-    const res = await apiFetch<any>(`/api/registers?${params.toString()}`);
-    setRecords(res.records || []);
-    setSummary(res.summary || null);
-    if (!statusFilter && !actorFilter && !search) {
-      await setOfflineCache(cacheKey, res);
+      const res = await apiFetch<any>(`/api/registers?${params.toString()}`);
+      setRecords(res.records || []);
+      setSummary(res.summary || null);
+      if (!statusFilter && !actorFilter && !search) {
+        await setOfflineCache(cacheKey, res);
+      }
+    } finally {
+      setLoading(false);
     }
   }, [activeRole, actorFilter, isOnline, search, statusFilter]);
 
   useEffect(() => {
+    setRecords([]);
+    setSummary(null);
     loadRegister();
-  }, [loadRegister]);
+  }, [loadRegister, activeRole]);
 
   const handleDownloadStatement = async () => {
     const firstBranchId = records[0]?.branch_id;
@@ -141,12 +149,13 @@ export function RegisterView() {
       <div className="premium-card p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5 flex-1">
           <div className="relative min-w-[230px] flex-1 max-w-sm">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
+              aria-label={t(lang, 'registerSearchPlaceholder')}
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search record code, RBI parameter, branch..."
+              placeholder={t(lang, 'registerSearchPlaceholder')}
               className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs font-medium"
             />
           </div>
@@ -159,7 +168,7 @@ export function RegisterView() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
             >
-              <option value="">All Lifecycle Statuses</option>
+              <option value="">{lang === 'hi' ? 'सभी स्थितियां' : 'All Lifecycle Statuses'}</option>
               <option value="NOT_CAPTURED">Not Captured</option>
               <option value="PENDING_RO_CHECK">Pending RO Check</option>
               <option value="ACCEPTED">Accepted</option>
@@ -175,7 +184,7 @@ export function RegisterView() {
               onChange={(e) => setActorFilter(e.target.value)}
               className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
             >
-              <option value="">Who Needs to Act (All)</option>
+              <option value="">{lang === 'hi' ? 'किसे कार्रवाई करनी है (सभी)' : 'Who Needs to Act (All)'}</option>
               <option value="BRANCH">Branch Action Needed ({summary?.action_branch ?? 0})</option>
               <option value="RO">RO Check Pending ({summary?.action_ro ?? 0})</option>
               <option value="HO">HO Escalations ({summary?.action_ho ?? 0})</option>
@@ -190,7 +199,7 @@ export function RegisterView() {
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50"
         >
           <Download className="w-3.5 h-3.5" />
-          {statementLoading ? 'Generating PDF...' : 'Branch Statement (PDF)'}
+          {statementLoading ? (lang === 'hi' ? 'PDF बन रहा है...' : 'Generating PDF...') : t(lang, 'branchStatementPdfBtn')}
         </button>
       </div>
 
@@ -199,17 +208,24 @@ export function RegisterView() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 bg-slate-50/50">
-                <th className="py-3 px-5">Record Code & Branch</th>
-                <th className="py-3 px-4">RBI Parameter</th>
-                <th className="py-3 px-4">Lifecycle Status</th>
-                <th className="py-3 px-4">Version / Flags</th>
-                <th className="py-3 px-4">Refresh / SLA</th>
-                <th className="py-3 px-5 text-right">Action</th>
+              <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-600 bg-slate-50/50">
+                <th className="py-3 px-5">{t(lang, 'recordCodeBranchCol')}</th>
+                <th className="py-3 px-4">{t(lang, 'parameterCol')}</th>
+                <th className="py-3 px-4">{t(lang, 'statusCol')}</th>
+                <th className="py-3 px-4">{t(lang, 'versionFlagsCol')}</th>
+                <th className="py-3 px-4">{t(lang, 'refreshSlaCol')}</th>
+                <th className="py-3 px-5 text-right">{t(lang, 'actionCol')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {records.map((r) => (
+              {loading && records.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-xs font-semibold text-slate-700">
+                    {t(lang, 'loadingData')}
+                  </td>
+                </tr>
+              ) : (
+                records.map((r) => (
                 <tr key={r.id} className="hover:bg-blue-50/30 transition">
                   <td className="py-3.5 px-5">
                     <div className="mono-code text-xs font-bold text-blue-800">{r.record_code}</div>
@@ -265,7 +281,7 @@ export function RegisterView() {
                       </span>
                     )}
                     {!r.due_for_refresh && !r.ro_sla_breached && r.return_count_90d < 3 && (
-                      <span className="text-slate-400">On track</span>
+                      <span className="text-slate-600">{lang === 'hi' ? 'सही स्थिति' : 'On track'}</span>
                     )}
                   </td>
                   <td className="py-3.5 px-5 text-right">
@@ -276,15 +292,16 @@ export function RegisterView() {
                     >
                       {['BRANCH_USER', 'SYSTEM_ADMIN'].includes(activeRole)
                         ? t(lang, 'captureEvidence')
-                        : 'Open Record'}
+                        : t(lang, 'openRecord')}
                     </button>
                   </td>
                 </tr>
-              ))}
-              {records.length === 0 && (
+              ))
+              )}
+              {!loading && records.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-sm text-slate-400">
-                    No compliance records match current filter criteria.
+                  <td colSpan={6} className="py-10 text-center text-sm text-slate-600">
+                    {t(lang, 'noRecordsMatchMsg')}
                   </td>
                 </tr>
               )}

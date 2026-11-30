@@ -3,11 +3,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Calendar, Download, FileSpreadsheet, FileText, Mail, RefreshCw } from 'lucide-react';
 import { apiFetch, API_BASE } from '@/lib/api';
+import { usePortal } from '@/context/PortalContext';
+import { t } from '@/lib/i18n';
 
 export function ReportsView() {
+  const { lang, activeRole } = usePortal();
   const [jobs, setJobs] = useState<any[]>([]);
   const [schedules, setSchedules] = useState<any[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
   const [reportType, setReportType] = useState<
     'BRANCH_STATEMENT' | 'AUDITOR_OBSERVATIONS' | 'SCORE_TRENDS' | 'RO_QUALITY'
@@ -23,21 +27,26 @@ export function ReportsView() {
   const [msg, setMsg] = useState('');
 
   const loadAll = useCallback(async () => {
-    const [repRes, brRes] = await Promise.all([
-      apiFetch<any>('/api/admin/reports'),
-      apiFetch<any>('/api/admin/branches'),
-    ]);
-    setJobs(repRes.jobs || []);
-    setSchedules(repRes.schedules || []);
-    setBranches(brRes.branches || []);
-    if (brRes.branches?.length > 0 && !branchId) {
-      setBranchId(brRes.branches[0].id);
+    setLoading(true);
+    try {
+      const [repRes, brRes] = await Promise.all([
+        apiFetch<any>('/api/admin/reports'),
+        apiFetch<any>('/api/admin/branches'),
+      ]);
+      setJobs(repRes.jobs || []);
+      setSchedules(repRes.schedules || []);
+      setBranches(brRes.branches || []);
+      if (brRes.branches?.length > 0 && !branchId) {
+        setBranchId(brRes.branches[0].id);
+      }
+    } finally {
+      setLoading(false);
     }
   }, [branchId]);
 
   useEffect(() => {
     loadAll();
-  }, [loadAll]);
+  }, [loadAll, activeRole]);
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,10 +98,10 @@ export function ReportsView() {
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-sm font-extrabold text-slate-900">
-              Background Compliance Reports (PDF & XLSX)
+              {t(lang, 'reportsTitle')}
             </h2>
-            <p className="text-xs text-slate-500">
-              Every generated PDF embeds generation timestamp, scoring-config version, and SHA-256 document hash. Download links expire in 24h.
+            <p className="text-xs text-slate-600">
+              {t(lang, 'reportsSub')}
             </p>
           </div>
           <button
@@ -100,14 +109,17 @@ export function ReportsView() {
             onClick={loadAll}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700"
           >
-            <RefreshCw className="w-3.5 h-3.5" /> Refresh
+            <RefreshCw className="w-3.5 h-3.5" /> {t(lang, 'refreshBtn')}
           </button>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 text-xs">
           <div className="sm:col-span-2">
-            <label className="block font-bold text-slate-700 mb-1">Report Type</label>
+            <label htmlFor="report-type-select" className="block font-bold text-slate-700 mb-1">
+              {t(lang, 'reportTypeLabel')}
+            </label>
             <select
+              id="report-type-select"
               value={reportType}
               onChange={(e) => setReportType(e.target.value as any)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
@@ -120,8 +132,11 @@ export function ReportsView() {
           </div>
 
           <div>
-            <label className="block font-bold text-slate-700 mb-1">Format</label>
+            <label htmlFor="report-format-select" className="block font-bold text-slate-700 mb-1">
+              {t(lang, 'formatLabel')}
+            </label>
             <select
+              id="report-format-select"
               value={format}
               onChange={(e) => setFormat(e.target.value as any)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
@@ -133,8 +148,11 @@ export function ReportsView() {
 
           {reportType === 'BRANCH_STATEMENT' ? (
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Branch</label>
+              <label htmlFor="report-branch-select" className="block font-bold text-slate-700 mb-1">
+                {t(lang, 'branchCol')}
+              </label>
               <select
+                id="report-branch-select"
                 value={branchId}
                 onChange={(e) => setBranchId(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
@@ -151,8 +169,11 @@ export function ReportsView() {
           )}
 
           <div>
-            <label className="block font-bold text-slate-700 mb-1">As-On Timestamp</label>
+            <label htmlFor="report-asof-input" className="block font-bold text-slate-700 mb-1">
+              {t(lang, 'asOfFilterLabel')}
+            </label>
             <input
+              id="report-asof-input"
               type="date"
               value={asOf}
               onChange={(e) => setAsOf(e.target.value)}
@@ -168,14 +189,16 @@ export function ReportsView() {
               checked={processImmediately}
               onChange={(e) => setProcessImmediately(e.target.checked)}
             />
-            Process immediately (uncheck to test async background worker queue)
+            {lang === 'hi'
+              ? 'तुरंत प्रोसेस करें (अन्यथा बैकग्राउंड वर्कर कतार में रहेगा)'
+              : 'Process immediately (uncheck to test async background worker queue)'}
           </label>
           <button
             type="submit"
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold"
           >
             {format === 'PDF' ? <FileText className="w-4 h-4" /> : <FileSpreadsheet className="w-4 h-4" />}
-            Generate {format} Report
+            {t(lang, 'generateReportBtn')} ({format})
           </button>
         </div>
       </form>
@@ -183,21 +206,27 @@ export function ReportsView() {
       {/* Report Jobs Table */}
       <div className="premium-card overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70">
-          <h3 className="text-sm font-extrabold text-slate-900">Generated Report Jobs</h3>
+          <h3 className="text-sm font-extrabold text-slate-900">{t(lang, 'generatedJobsTitle')}</h3>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500 bg-slate-50/40">
-                <th className="py-3 px-4">Report</th>
-                <th className="py-3 px-4">Status</th>
+              <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-600 bg-slate-50/40">
+                <th className="py-3 px-4">{t(lang, 'reportTypeLabel')}</th>
+                <th className="py-3 px-4">{t(lang, 'statusCol')}</th>
                 <th className="py-3 px-4">Score Config & Hash</th>
                 <th className="py-3 px-4">Link Expiry</th>
-                <th className="py-3 px-4 text-right">Download</th>
+                <th className="py-3 px-4 text-right">{t(lang, 'downloadBtn')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {jobs.map((j) => (
+              {loading && jobs.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-8 text-center text-xs text-slate-600 animate-pulse">
+                    {t(lang, 'loadingData')}
+                  </td>
+                </tr>
+              ) : jobs.map((j) => (
                 <tr key={j.id}>
                   <td className="py-3 px-4">
                     <div className="font-bold text-slate-900">
@@ -209,13 +238,12 @@ export function ReportsView() {
                   </td>
                   <td className="py-3 px-4">
                     <span
-                      className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
-                        j.status === 'COMPLETED'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : j.status === 'FAILED'
-                            ? 'bg-rose-100 text-rose-800'
-                            : 'bg-amber-100 text-amber-800'
-                      }`}
+                      className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${j.status === 'COMPLETED'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : j.status === 'FAILED'
+                          ? 'bg-rose-100 text-rose-800'
+                          : 'bg-amber-100 text-amber-800'
+                        }`}
                     >
                       {j.status}
                     </span>
@@ -254,22 +282,25 @@ export function ReportsView() {
       <form onSubmit={handleCreateSchedule} className="premium-card p-5 space-y-4">
         <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
           <Mail className="w-4 h-4 text-blue-700" />
-          Scheduled E-mail Reports ({schedules.length})
+          {t(lang, 'scheduledReportsTitle')} ({schedules.length})
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
           <input
+            aria-label="Schedule name"
             value={schedName}
             onChange={(e) => setSchedName(e.target.value)}
             placeholder="Schedule name (e.g., Weekly Executive Pack)"
             className="px-3 py-2 rounded-xl border border-slate-200"
           />
           <input
+            aria-label="Schedule recipient email"
             type="email"
             value={schedEmail}
             onChange={(e) => setSchedEmail(e.target.value)}
             className="px-3 py-2 rounded-xl border border-slate-200"
           />
           <select
+            aria-label="Schedule frequency"
             value={schedFreq}
             onChange={(e) => setSchedFreq(e.target.value as any)}
             className="px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
@@ -282,7 +313,7 @@ export function ReportsView() {
             type="submit"
             className="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold flex items-center justify-center gap-1.5"
           >
-            <Calendar className="w-3.5 h-3.5" /> Add Email Schedule
+            <Calendar className="w-3.5 h-3.5" /> {t(lang, 'addScheduleBtn')}
           </button>
         </div>
         {schedules.length > 0 && (

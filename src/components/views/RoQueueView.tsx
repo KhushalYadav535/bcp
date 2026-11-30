@@ -12,9 +12,10 @@ import {
 } from 'lucide-react';
 import { apiFetch, API_BASE } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
-import { t } from '@/lib/i18n';
+import { localizeMessage, RESPONSE_TYPE_LABELS, t } from '@/lib/i18n';
 import { StatusBadge } from '@/components/StatusBadge';
 import { EvidenceLightbox } from '@/components/EvidenceLightbox';
+import { EvidenceImage } from '@/components/EvidenceImage';
 
 const RETURN_REASONS = [
   'BLURRY_IMAGE',
@@ -26,7 +27,7 @@ const RETURN_REASONS = [
 ];
 
 export function RoQueueView() {
-  const { user, lang } = usePortal();
+  const { user, lang, activeRole } = usePortal();
   const [queue, setQueue] = useState<any[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
@@ -56,8 +57,11 @@ export function RoQueueView() {
   }, []);
 
   useEffect(() => {
+    setQueue([]);
+    setSelectedId(null);
+    setCheckedIds([]);
     loadQueue();
-  }, [loadQueue]);
+  }, [loadQueue, activeRole]);
 
   const current = queue.find((q) => q.id === selectedId) || null;
   const isSelfSubmitted = current?.latest_version?.submitted_by === user?.id;
@@ -129,8 +133,8 @@ export function RoQueueView() {
         </div>
       )}
       {error && (
-        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold">
-          {error}
+        <div role="alert" className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold">
+          {localizeMessage(error, lang)}
         </div>
       )}
 
@@ -140,9 +144,9 @@ export function RoQueueView() {
           <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-extrabold text-slate-900">
-                Checking Queue ({queue.length})
+                {t(lang, 'checkingQueueTitle')} ({queue.length})
               </h2>
-              <p className="text-[11px] text-slate-500">HO-referred records pinned first</p>
+              <p className="text-[11px] text-slate-600">{t(lang, 'hoReferredFirstHint')}</p>
             </div>
             <button
               type="button"
@@ -156,10 +160,12 @@ export function RoQueueView() {
 
           <div className="divide-y divide-slate-100 overflow-y-auto flex-1">
             {loading && queue.length === 0 ? (
-              <div className="p-6 text-xs text-slate-400 text-center">Loading queue...</div>
+              <div className="p-6 text-xs font-semibold text-slate-700 text-center">
+                {t(lang, 'loadingQueue')}
+              </div>
             ) : queue.length === 0 ? (
-              <div className="p-8 text-xs text-slate-400 text-center">
-                All regional submissions verified! Queue empty.
+              <div className="p-8 text-xs text-slate-600 text-center">
+                {t(lang, 'queueEmptyMsg')}
               </div>
             ) : (
               queue.map((q) => {
@@ -197,7 +203,7 @@ export function RoQueueView() {
                       <div className="text-xs font-bold text-slate-900 truncate">
                         {q.parameter_title}
                       </div>
-                      <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-500">
+                      <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-700">
                         <span>{q.branch_code}</span>
                         {flagged && (
                           <span className="text-rose-700 font-bold flex items-center gap-0.5">
@@ -272,17 +278,19 @@ export function RoQueueView() {
                           <button
                             type="button"
                             onClick={() => setLightboxEv(ev)}
-                            className="w-full rounded-xl overflow-hidden border border-slate-200 bg-white relative group"
+                            className="w-full h-44 rounded-xl overflow-hidden border border-slate-200 bg-white relative group block"
                           >
-                            <img
+                            <EvidenceImage
                               src={`${API_BASE}/api/evidence/${ev.id}/file?token=${encodeURIComponent(
                                 token
                               )}`}
                               alt={ev.file_name}
+                              retryLabel={t(lang, 'retryPhoto')}
+                              failedLabel={t(lang, 'photoUnavailable')}
                               className="w-full h-44 object-cover"
                             />
                             <span className="absolute bottom-2 right-2 px-2 py-1 rounded bg-slate-900/80 text-white text-[10px] font-bold flex items-center gap-1">
-                              <Eye className="w-3 h-3" /> Full Forensic View
+                              <Eye className="w-3 h-3" /> {t(lang, 'fullForensicView')}
                             </span>
                           </button>
                         )}
@@ -299,8 +307,8 @@ export function RoQueueView() {
                           </div>
                         ) : (
                           <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold flex items-center gap-1.5">
-                            <ShieldCheck className="w-3.5 h-3.5" /> Clean — Zero forensic flags (
-                            {ev.distance_from_branch_m ?? '?'}m from branch)
+                            <ShieldCheck className="w-3.5 h-3.5" /> {t(lang, 'zeroForensicFlags')} (
+                            {ev.distance_from_branch_m ?? '?'}m)
                           </div>
                         )}
                       </div>
@@ -323,28 +331,33 @@ export function RoQueueView() {
                       <>
                         <div className="text-xs text-slate-600">
                           {new Date(current.last_accepted_version.submitted_at).toLocaleString()} •{' '}
-                          {current.last_accepted_version.response_type}
+                          {lang === 'hi'
+                            ? RESPONSE_TYPE_LABELS[current.last_accepted_version.response_type]?.hi ||
+                              current.last_accepted_version.response_type
+                            : current.last_accepted_version.response_type}
                         </div>
                         {(current.last_accepted_evidence || []).map((ev: any) => (
                           <button
                             key={ev.id}
                             type="button"
                             onClick={() => setLightboxEv(ev)}
-                            className="w-full rounded-xl overflow-hidden border border-slate-200 bg-white block"
+                            className="w-full h-44 rounded-xl overflow-hidden border border-slate-200 bg-white block"
                           >
-                            <img
+                            <EvidenceImage
                               src={`${API_BASE}/api/evidence/${ev.id}/file?token=${encodeURIComponent(
                                 token
                               )}`}
                               alt={ev.file_name}
+                              retryLabel={t(lang, 'retryPhoto')}
+                              failedLabel={t(lang, 'photoUnavailable')}
                               className="w-full h-44 object-cover"
                             />
                           </button>
                         ))}
                       </>
                     ) : (
-                      <div className="h-44 rounded-xl border border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-400">
-                        No previously accepted version (initial capture)
+                      <div className="h-44 rounded-xl border border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-600">
+                        {t(lang, 'noPrevAccepted')}
                       </div>
                     )}
                   </div>
@@ -364,7 +377,7 @@ export function RoQueueView() {
                         : 'bg-white border-slate-200 text-slate-700'
                     }`}
                   >
-                    <CheckCircle2 className="w-4 h-4" /> Accept
+                    <CheckCircle2 className="w-4 h-4" /> {t(lang, 'acceptBtn')}
                   </button>
                   <button
                     type="button"
@@ -376,7 +389,7 @@ export function RoQueueView() {
                         : 'bg-white border-slate-200 text-slate-700'
                     }`}
                   >
-                    <MessageSquarePlus className="w-4 h-4" /> Accept w/ Observation
+                    <MessageSquarePlus className="w-4 h-4" /> {t(lang, 'acceptObsBtn')}
                   </button>
                   <button
                     type="button"
@@ -388,16 +401,17 @@ export function RoQueueView() {
                         : 'bg-white border-slate-200 text-slate-700'
                     }`}
                   >
-                    <RotateCcw className="w-4 h-4" /> Return to Branch
+                    <RotateCcw className="w-4 h-4" /> {t(lang, 'returnBranchBtn')}
                   </button>
                 </div>
 
                 {decisionMode === 'RETURN' && (
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Return Reason Code (Required)
+                    <label htmlFor="ro-return-reason" className="block text-xs font-bold text-slate-700 mb-1">
+                      {t(lang, 'returnReasonLabel')}
                     </label>
                     <select
+                      id="ro-return-reason"
                       value={reasonCode}
                       onChange={(e) => setReasonCode(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
@@ -412,15 +426,16 @@ export function RoQueueView() {
                 )}
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Verification Comment{' '}
-                    {decisionMode !== 'ACCEPT' ? '(Mandatory)' : '(Optional)'}
+                  <label htmlFor="ro-decision-comment" className="block text-xs font-bold text-slate-700 mb-1">
+                    {t(lang, 'verificationCommentLabel')}{' '}
+                    {decisionMode !== 'ACCEPT' ? t(lang, 'mandatorySuffix') : t(lang, 'optionalSuffix')}
                   </label>
                   <textarea
+                    id="ro-decision-comment"
                     rows={2}
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
-                    placeholder="Enter RO verification notes..."
+                    placeholder={t(lang, 'enterRoNotesPlaceholder')}
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
                   />
                 </div>
@@ -431,14 +446,14 @@ export function RoQueueView() {
                     disabled={isSelfSubmitted}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold disabled:opacity-40"
                   >
-                    <Sparkles className="w-4 h-4" /> Record RO Decision
+                    <Sparkles className="w-4 h-4" /> {t(lang, 'recordRoDecision')}
                   </button>
                 </div>
               </form>
             </div>
           ) : (
-            <div className="premium-card p-12 text-center text-sm text-slate-400">
-              Select a compliance submission from the queue to inspect side-by-side.
+            <div className="premium-card p-12 text-center text-sm text-slate-600">
+              {t(lang, 'selectSubmissionHint')}
             </div>
           )}
         </div>

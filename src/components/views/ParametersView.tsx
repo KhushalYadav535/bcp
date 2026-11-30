@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Download, Eye, Plus, Send, Trash2, Upload } from 'lucide-react';
 import { apiFetch, API_BASE } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
+import { t } from '@/lib/i18n';
 
 const FIELD_TYPES = [
   'PHOTO',
@@ -17,7 +18,7 @@ const FIELD_TYPES = [
 ] as const;
 
 export function ParametersView() {
-  const { activeRole } = usePortal();
+  const { activeRole, lang } = usePortal();
   const [parameters, setParameters] = useState<any[]>([]);
   const [showBuilder, setShowBuilder] = useState(false);
 
@@ -39,15 +40,21 @@ export function ParametersView() {
   const [previewResult, setPreviewResult] = useState<any>(null);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
   const loadParams = useCallback(async () => {
-    const res = await apiFetch<{ parameters: any[] }>('/api/parameters');
-    setParameters(res.parameters || []);
+    setLoading(true);
+    try {
+      const res = await apiFetch<{ parameters: any[] }>('/api/parameters');
+      setParameters(res.parameters || []);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
     loadParams();
-  }, [loadParams]);
+  }, [loadParams, activeRole]);
 
   const canEdit = ['HO_SUPERVISOR', 'SYSTEM_ADMIN'].includes(activeRole);
 
@@ -90,9 +97,9 @@ export function ParametersView() {
             options:
               typeof f.optionsText === 'string'
                 ? f.optionsText
-                    .split(',')
-                    .map((s: string) => s.trim())
-                    .filter(Boolean)
+                  .split(',')
+                  .map((s: string) => s.trim())
+                  .filter(Boolean)
                 : f.options || [],
           })),
           applicabilityRules: parsedRuleTree,
@@ -154,7 +161,7 @@ export function ParametersView() {
       <div className="premium-card p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-extrabold text-slate-900">
-            RBI Parameter Master ({parameters.length} Items)
+            {t(lang, 'rbiParameterMasterTitle')} ({parameters.length})
           </h2>
           <p className="text-xs text-slate-500">
             Versioned Draft → Pending Approval → Active (1 active per parameter) • Spreadsheet import creates drafts only
@@ -166,13 +173,13 @@ export function ParametersView() {
             href={`${API_BASE}/api/parameters/export.xlsx?token=${encodeURIComponent(token)}`}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
           >
-            <Download className="w-3.5 h-3.5" /> Export XLSX
+            <Download className="w-3.5 h-3.5" /> {t(lang, 'exportXlsxBtn')}
           </a>
 
           {canEdit && (
             <>
               <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer">
-                <Upload className="w-3.5 h-3.5" /> Import XLSX (Drafts)
+                <Upload className="w-3.5 h-3.5" /> {t(lang, 'importXlsxBtn')}
                 <input
                   type="file"
                   accept=".xlsx"
@@ -188,7 +195,7 @@ export function ParametersView() {
                 onClick={() => setShowBuilder(!showBuilder)}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold"
               >
-                <Plus className="w-3.5 h-3.5" /> New Parameter Draft
+                <Plus className="w-3.5 h-3.5" /> {t(lang, 'newParamDraftBtn')}
               </button>
             </>
           )}
@@ -481,57 +488,64 @@ export function ParametersView() {
       )}
 
       {/* Parameters List */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {parameters.map((p) => (
-          <div key={p.id} className="premium-card p-5 space-y-3">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="mono-code text-xs font-bold text-blue-800">{p.code}</span>
-                  <span className="text-[11px] font-semibold text-slate-500">{p.category}</span>
+      {loading && parameters.length === 0 ? (
+        <div className="premium-card p-8 text-center text-xs text-slate-600 animate-pulse">
+          {t(lang, 'loadingData')}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {parameters.map((p) => (
+            <div key={p.id} className="premium-card p-5 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="mono-code text-xs font-bold text-blue-800">{p.code}</span>
+                    <span className="text-[11px] font-semibold text-slate-600">{p.category}</span>
+                  </div>
+                  <h3 className="text-sm font-extrabold text-slate-900 mt-1">
+                    {lang === 'hi' && (p.active_version?.title_hi || p.versions?.[0]?.title_hi)
+                      ? p.active_version?.title_hi || p.versions?.[0]?.title_hi
+                      : p.active_version?.title || p.versions?.[0]?.title}
+                  </h3>
                 </div>
-                <h3 className="text-sm font-extrabold text-slate-900 mt-1">
-                  {p.active_version?.title || p.versions?.[0]?.title}
-                </h3>
               </div>
-            </div>
 
-            <div className="space-y-1.5">
-              {(p.versions || []).map((v: any) => (
-                <div
-                  key={v.id}
-                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
-                >
-                  <div>
-                    <span className="mono-code font-bold">v{v.version_number}</span>{' '}
-                    <span
-                      className={`ml-1.5 px-2 py-0.5 rounded text-[10px] font-bold ${
-                        v.status === 'ACTIVE'
+              <div className="space-y-1.5">
+                {(p.versions || []).map((v: any) => (
+                  <div
+                    key={v.id}
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
+                  >
+                    <div>
+                      <span className="mono-code font-bold">v{v.version_number}</span>{' '}
+                      <span
+                        className={`ml-1.5 px-2 py-0.5 rounded text-[10px] font-bold ${v.status === 'ACTIVE'
                           ? 'bg-emerald-100 text-emerald-800'
                           : v.status === 'PENDING_APPROVAL'
                             ? 'bg-amber-100 text-amber-800'
                             : 'bg-slate-200 text-slate-700'
-                      }`}
-                    >
-                      {v.status}
-                    </span>
-                    <span className="ml-2 text-slate-500">{v.fields_schema?.length || 0} fields</span>
+                          }`}
+                      >
+                        {v.status}
+                      </span>
+                      <span className="ml-2 text-slate-600">{v.fields_schema?.length || 0} fields</span>
+                    </div>
+                    {v.status === 'DRAFT' && canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => handleSubmitVersion(v.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-700 text-white text-[11px] font-bold"
+                      >
+                        <Send className="w-3 h-3" /> {t(lang, 'submitForApprovalBtn')}
+                      </button>
+                    )}
                   </div>
-                  {v.status === 'DRAFT' && canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => handleSubmitVersion(v.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-700 text-white text-[11px] font-bold"
-                    >
-                      <Send className="w-3 h-3" /> Submit for Approval
-                    </button>
-                  )}
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
