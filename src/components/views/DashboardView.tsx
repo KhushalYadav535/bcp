@@ -162,7 +162,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
                 type="button"
                 onClick={() =>
                   onNavigate(
-                    ['RO_CHECKER', 'HO_SUPERVISOR', 'SYSTEM_ADMIN'].includes(activeRole)
+                    ['RO_CHECKER', 'HO_SUPERVISOR', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole)
                       ? 'ro_queue'
                       : 'register'
                   )
@@ -180,7 +180,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
                 type="button"
                 onClick={() =>
                   onNavigate(
-                    ['HO_SUPERVISOR', 'HO_VIEWER', 'SYSTEM_ADMIN'].includes(activeRole)
+                    ['HO_SUPERVISOR', 'HO_VIEWER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole)
                       ? 'ho_supervision'
                       : 'register'
                   )

@@ -11,6 +11,14 @@ const SHOW_DEV_OTP =
 
 const DEMO_PERSONAS = [
   {
+    emp: 'EMP-SUPER',
+    email: 'super.admin@bcp-platform.in',
+    name: 'Vikramaditya Sen',
+    role: 'Super Admin • All Tenants (Platform)',
+    badge: 'Manage & Create Empty Tenants',
+    color: 'border-purple-200 hover:border-purple-400 bg-purple-50/40',
+  },
+  {
     emp: 'EMP-BR001',
     email: 'aarav.mehta@demobank.in',
     name: 'Aarav Mehta',

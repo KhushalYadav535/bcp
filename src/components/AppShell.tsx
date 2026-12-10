@@ -19,11 +19,13 @@ import {
   Globe,
   Menu,
   X,
+  Layers,
 } from 'lucide-react';
 import { usePortal } from '@/context/PortalContext';
 import { ROLE_LABELS, t } from '@/lib/i18n';
 
 export type NavTab =
+  | 'tenants'
   | 'dashboard'
   | 'register'
   | 'ro_queue'
@@ -48,6 +50,9 @@ export function AppShell({
     user,
     roles,
     activeRole,
+    activeTenant,
+    tenants,
+    setActiveTenant,
     switchRole,
     lang,
     setLang,
@@ -68,50 +73,73 @@ export function AppShell({
   const [notifDrawer, setNotifDrawer] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
+  const isSuperAdminWithTenant = activeRole === 'SUPER_ADMIN' && Boolean(activeTenant);
+
   const navItems: Array<{
     id: NavTab;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     rolesAllowed?: string[];
   }> = [
-    { id: 'dashboard', label: t(lang, 'navDashboard'), icon: LayoutDashboard },
-    { id: 'register', label: t(lang, 'navRegister'), icon: ClipboardList },
+    {
+      id: 'tenants',
+      label: t(lang, 'navTenants'),
+      icon: Layers,
+      rolesAllowed: ['SUPER_ADMIN'],
+    },
+    {
+      id: 'dashboard',
+      label: t(lang, 'navDashboard'),
+      icon: LayoutDashboard,
+      rolesAllowed: isSuperAdminWithTenant ? undefined : ['BRANCH_USER', 'RO_CHECKER', 'HO_SUPERVISOR', 'HO_APPROVER', 'HO_VIEWER', 'AUDITOR', 'SYSTEM_ADMIN'],
+    },
+    {
+      id: 'register',
+      label: t(lang, 'navRegister'),
+      icon: ClipboardList,
+      rolesAllowed: isSuperAdminWithTenant ? undefined : ['BRANCH_USER', 'RO_CHECKER', 'HO_SUPERVISOR', 'HO_APPROVER', 'HO_VIEWER', 'AUDITOR', 'SYSTEM_ADMIN'],
+    },
     {
       id: 'ro_queue',
       label: t(lang, 'navRoQueue'),
       icon: CheckSquare,
-      rolesAllowed: ['RO_CHECKER', 'HO_SUPERVISOR', 'SYSTEM_ADMIN'],
+      rolesAllowed: isSuperAdminWithTenant ? ['RO_CHECKER', 'HO_SUPERVISOR', 'SYSTEM_ADMIN', 'SUPER_ADMIN'] : ['RO_CHECKER', 'HO_SUPERVISOR', 'SYSTEM_ADMIN'],
     },
     {
       id: 'ho_supervision',
       label: t(lang, 'navHoSupervision'),
       icon: Building2,
-      rolesAllowed: ['HO_SUPERVISOR', 'HO_VIEWER', 'SYSTEM_ADMIN'],
+      rolesAllowed: isSuperAdminWithTenant ? ['HO_SUPERVISOR', 'HO_VIEWER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'] : ['HO_SUPERVISOR', 'HO_VIEWER', 'SYSTEM_ADMIN'],
     },
     {
       id: 'approvals',
       label: t(lang, 'navApprovals'),
       icon: ShieldCheck,
-      rolesAllowed: ['HO_APPROVER', 'HO_SUPERVISOR', 'SYSTEM_ADMIN'],
+      rolesAllowed: isSuperAdminWithTenant ? ['HO_APPROVER', 'HO_SUPERVISOR', 'SYSTEM_ADMIN', 'SUPER_ADMIN'] : ['HO_APPROVER', 'HO_SUPERVISOR', 'SYSTEM_ADMIN'],
     },
     {
       id: 'parameters',
       label: t(lang, 'navParameters'),
       icon: Sliders,
-      rolesAllowed: ['HO_SUPERVISOR', 'HO_APPROVER', 'HO_VIEWER', 'SYSTEM_ADMIN'],
+      rolesAllowed: isSuperAdminWithTenant ? ['HO_SUPERVISOR', 'HO_APPROVER', 'HO_VIEWER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'] : ['HO_SUPERVISOR', 'HO_APPROVER', 'HO_VIEWER', 'SYSTEM_ADMIN'],
     },
     {
       id: 'auditor',
       label: t(lang, 'navAuditor'),
       icon: UserCheck,
-      rolesAllowed: ['AUDITOR', 'HO_SUPERVISOR', 'HO_VIEWER', 'BRANCH_USER', 'RO_CHECKER', 'SYSTEM_ADMIN'],
+      rolesAllowed: isSuperAdminWithTenant ? ['AUDITOR', 'HO_SUPERVISOR', 'HO_VIEWER', 'BRANCH_USER', 'RO_CHECKER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'] : ['AUDITOR', 'HO_SUPERVISOR', 'HO_VIEWER', 'BRANCH_USER', 'RO_CHECKER', 'SYSTEM_ADMIN'],
     },
-    { id: 'reports', label: t(lang, 'navReports'), icon: FileBarChart },
+    {
+      id: 'reports',
+      label: t(lang, 'navReports'),
+      icon: FileBarChart,
+      rolesAllowed: isSuperAdminWithTenant ? undefined : ['BRANCH_USER', 'RO_CHECKER', 'HO_SUPERVISOR', 'HO_APPROVER', 'HO_VIEWER', 'AUDITOR', 'SYSTEM_ADMIN'],
+    },
     {
       id: 'admin',
       label: t(lang, 'navAdmin'),
       icon: Users,
-      rolesAllowed: ['SYSTEM_ADMIN', 'HO_SUPERVISOR', 'HO_APPROVER', 'HO_VIEWER'],
+      rolesAllowed: isSuperAdminWithTenant ? ['SYSTEM_ADMIN', 'HO_SUPERVISOR', 'HO_APPROVER', 'HO_VIEWER', 'SUPER_ADMIN'] : ['SYSTEM_ADMIN', 'HO_SUPERVISOR', 'HO_APPROVER', 'HO_VIEWER'],
     },
     { id: 'notifications', label: t(lang, 'navNotifications'), icon: Bell },
   ];
@@ -176,23 +204,61 @@ export function AppShell({
             value={activeRole}
             onChange={(e) => {
               switchRole(e.target.value);
-              onSelectTab('dashboard');
+              onSelectTab(e.target.value === 'SUPER_ADMIN' ? 'tenants' : 'dashboard');
             }}
             className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800"
           >
             {roles.map((r) => (
               <option key={r.id} value={r.role}>
                 {lang === 'hi' ? ROLE_LABELS[r.role]?.hi : ROLE_LABELS[r.role]?.en} (
-                {r.branch_code || r.region_code || 'BANK'})
+                {r.branch_code || r.region_code || (r.scope_type === 'PLATFORM' ? 'PLATFORM' : 'BANK')})
               </option>
             ))}
           </select>
+
+          {activeRole === 'SUPER_ADMIN' ? (
+            <div className="space-y-1 pt-1">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                {t(lang, 'activeTenantLabel')}
+              </div>
+              <select
+                aria-label="Active Tenant Switcher"
+                value={activeTenant?.id || ''}
+                onChange={(e) => {
+                  const chosen = tenants.find((tn) => tn.id === e.target.value) || null;
+                  setActiveTenant(chosen);
+                  onSelectTab(chosen ? 'dashboard' : 'tenants');
+                }}
+                className="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-white text-xs font-bold text-indigo-900"
+              >
+                <option value="">{t(lang, 'allTenantsPlatform')}</option>
+                {tenants.map((tn) => (
+                  <option key={tn.id} value={tn.id}>
+                    {tn.code} — {lang === 'hi' && tn.name_hi ? tn.name_hi : tn.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            activeTenant && (
+              <div className="text-[11px] text-slate-600 flex items-center justify-between pt-0.5">
+                <span>
+                  Tenant: <strong className="text-slate-900 mono-code">{activeTenant.code}</strong>
+                </span>
+              </div>
+            )
+          )}
+
           {activeScope && (
             <div className="text-[11px] text-slate-600 flex items-center justify-between">
               <span>
                 {t(lang, 'scopeLabel')}:{' '}
                 <strong className="text-slate-800">
-                  {activeScope.branch_name || activeScope.region_name || t(lang, 'bankWideScope')}
+                  {activeScope.branch_name ||
+                    activeScope.region_name ||
+                    (activeScope.scope_type === 'PLATFORM'
+                      ? t(lang, 'allTenantsPlatform')
+                      : t(lang, 'bankWideScope'))}
                 </strong>
               </span>
             </div>
@@ -390,6 +456,30 @@ export function AppShell({
         </header>
 
         <main id="main-content" className="flex-1 p-4 sm:p-7 max-w-[1440px] w-full mx-auto">
+          {activeRole === 'SUPER_ADMIN' && activeTenant && activeTab !== 'tenants' && (
+            <div className="mb-4 px-4 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-indigo-950 flex items-center gap-2">
+                <Layers className="w-4 h-4 text-indigo-700" />
+                <span>
+                  {t(lang, 'activeTenantLabel')}:{' '}
+                  <span className="mono-code bg-white px-2 py-0.5 rounded border border-indigo-200">
+                    {activeTenant.code}
+                  </span>{' '}
+                  — {lang === 'hi' && activeTenant.name_hi ? activeTenant.name_hi : activeTenant.name}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTenant(null);
+                  onSelectTab('tenants');
+                }}
+                className="text-xs font-bold text-indigo-700 hover:underline"
+              >
+                {t(lang, 'backToTenantsHub')}
+              </button>
+            </div>
+          )}
           {children}
         </main>
       </div>

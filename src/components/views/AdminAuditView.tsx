@@ -54,8 +54,19 @@ export function AdminAuditView() {
       setDevices(devRes.devices || []);
       setActiveSettings(setRes.active);
       setExitExports(eeRes.exitExports || []);
-      if (setRes.active && !settingsJson) {
-        setSettingsJson(JSON.stringify(setRes.active.settings, null, 2));
+      if (!settingsJson) {
+        setSettingsJson(
+          JSON.stringify(
+            setRes.active?.settings || {
+              geofenceRadiusMeters: 250,
+              roSlaDays: 3,
+              otpExpiryMinutes: 10,
+              refreshDaysDefault: 90,
+            },
+            null,
+            2
+          )
+        );
       }
     } catch (e: any) {
       setErr(e.message || 'Failed to load admin & audit data.');
@@ -68,7 +79,7 @@ export function AdminAuditView() {
     loadData();
   }, [loadData, activeRole]);
 
-  const isAdmin = activeRole === 'SYSTEM_ADMIN';
+  const isAdmin = ['SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole);
   const token = typeof window !== 'undefined' ? localStorage.getItem('bcp_token') || '' : '';
 
   const handleVerifyChain = async () => {

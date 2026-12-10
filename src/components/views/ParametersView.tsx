@@ -56,7 +56,7 @@ export function ParametersView() {
     loadParams();
   }, [loadParams, activeRole]);
 
-  const canEdit = ['HO_SUPERVISOR', 'SYSTEM_ADMIN'].includes(activeRole);
+  const canEdit = ['HO_SUPERVISOR', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole);
 
   const parsedRuleTree = {
     combinator,

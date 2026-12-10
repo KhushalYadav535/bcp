@@ -290,7 +290,7 @@ export function RegisterView() {
                       onClick={() => setSelectedRecordId(r.id)}
                       className="px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold"
                     >
-                      {['BRANCH_USER', 'SYSTEM_ADMIN'].includes(activeRole)
+                      {['BRANCH_USER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole)
                         ? t(lang, 'captureEvidence')
                         : t(lang, 'openRecord')}
                     </button>

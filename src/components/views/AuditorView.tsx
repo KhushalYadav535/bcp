@@ -97,9 +97,9 @@ export function AuditorView() {
     return () => window.removeEventListener('keydown', onKey);
   }, [closingVisit]);
 
-  const canAssign = ['HO_SUPERVISOR', 'SYSTEM_ADMIN'].includes(activeRole);
-  const isAuditor = ['AUDITOR', 'SYSTEM_ADMIN'].includes(activeRole);
-  const isHoSup = ['HO_SUPERVISOR', 'SYSTEM_ADMIN'].includes(activeRole);
+  const canAssign = ['HO_SUPERVISOR', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole);
+  const isAuditor = ['AUDITOR', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole);
+  const isHoSup = ['HO_SUPERVISOR', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole);
 
   const openVisit = visits.find((v) => v.status === 'IN_PROGRESS') || null;
 

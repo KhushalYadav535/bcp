@@ -58,7 +58,7 @@ export function ApprovalsView() {
     loadApprovals();
   }, [loadApprovals]);
 
-  const canApprove = ['HO_APPROVER', 'SYSTEM_ADMIN'].includes(activeRole);
+  const canApprove = ['HO_APPROVER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole);
 
   const requestDecision = (
     type: 'PARAM' | 'SETTINGS',

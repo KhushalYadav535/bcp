@@ -66,7 +66,7 @@ export function HoSupervisionView() {
     return () => window.removeEventListener('keydown', onKey);
   }, [targetRec]);
 
-  const isSupervisor = ['HO_SUPERVISOR', 'SYSTEM_ADMIN'].includes(activeRole);
+  const isSupervisor = ['HO_SUPERVISOR', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole);
 
   const handleBulkRefresh = async (e: React.FormEvent) => {
     e.preventDefault();

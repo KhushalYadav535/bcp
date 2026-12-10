@@ -17,9 +17,13 @@ function getAuthHeaders(): Record<string, string> {
   if (typeof window === 'undefined') return {};
   const token = localStorage.getItem('bcp_token');
   const activeRole = localStorage.getItem('bcp_active_role');
+  const activeTenantId = localStorage.getItem('bcp_active_tenant_id');
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (activeRole) headers['X-Active-Role'] = activeRole;
+  if (activeRole === 'SUPER_ADMIN' && activeTenantId) {
+    headers['X-Tenant-Id'] = activeTenantId;
+  }
   return headers;
 }
 

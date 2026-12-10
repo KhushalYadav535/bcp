@@ -112,8 +112,7 @@ export function RoQueueView() {
         }),
       });
       setFeedback(
-        `Decision recorded: ${res.resultingStatus}${
-          res.repeatAlertTriggered ? ' (3x in 90d alert dispatched to HO!)' : ''
+        `Decision recorded: ${res.resultingStatus}${res.repeatAlertTriggered ? ' (3x in 90d alert dispatched to HO!)' : ''
         }`
       );
       setComment('');
@@ -160,7 +159,7 @@ export function RoQueueView() {
 
           <div className="divide-y divide-slate-100 overflow-y-auto flex-1">
             {loading && queue.length === 0 ? (
-              <div className="p-6 text-xs font-semibold text-slate-700 text-center">
+              <div className="p-6 text-xs text-slate-600 text-center animate-pulse">
                 {t(lang, 'loadingQueue')}
               </div>
             ) : queue.length === 0 ? (
@@ -175,9 +174,8 @@ export function RoQueueView() {
                 return (
                   <div
                     key={q.id}
-                    className={`p-3.5 flex items-start gap-2.5 cursor-pointer transition ${
-                      active ? 'bg-blue-50/80 border-l-4 border-blue-700' : 'hover:bg-slate-50'
-                    }`}
+                    className={`p-3.5 flex items-start gap-2.5 cursor-pointer transition ${active ? 'bg-blue-50/80 border-l-4 border-blue-700' : 'hover:bg-slate-50'
+                      }`}
                     onClick={() => setSelectedId(q.id)}
                   >
                     <input
@@ -203,7 +201,7 @@ export function RoQueueView() {
                       <div className="text-xs font-bold text-slate-900 truncate">
                         {q.parameter_title}
                       </div>
-                      <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-700">
+                      <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-500">
                         <span>{q.branch_code}</span>
                         {flagged && (
                           <span className="text-rose-700 font-bold flex items-center gap-0.5">
@@ -333,7 +331,7 @@ export function RoQueueView() {
                           {new Date(current.last_accepted_version.submitted_at).toLocaleString()} •{' '}
                           {lang === 'hi'
                             ? RESPONSE_TYPE_LABELS[current.last_accepted_version.response_type]?.hi ||
-                              current.last_accepted_version.response_type
+                            current.last_accepted_version.response_type
                             : current.last_accepted_version.response_type}
                         </div>
                         {(current.last_accepted_evidence || []).map((ev: any) => (
@@ -371,11 +369,10 @@ export function RoQueueView() {
                     type="button"
                     disabled={isSelfSubmitted}
                     onClick={() => setDecisionMode('ACCEPT')}
-                    className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
-                      decisionMode === 'ACCEPT'
-                        ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
-                        : 'bg-white border-slate-200 text-slate-700'
-                    }`}
+                    className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${decisionMode === 'ACCEPT'
+                      ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
+                      : 'bg-white border-slate-200 text-slate-700'
+                      }`}
                   >
                     <CheckCircle2 className="w-4 h-4" /> {t(lang, 'acceptBtn')}
                   </button>
@@ -383,11 +380,10 @@ export function RoQueueView() {
                     type="button"
                     disabled={isSelfSubmitted}
                     onClick={() => setDecisionMode('ACCEPT_WITH_OBSERVATION')}
-                    className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
-                      decisionMode === 'ACCEPT_WITH_OBSERVATION'
-                        ? 'bg-teal-50 border-teal-500 text-teal-900'
-                        : 'bg-white border-slate-200 text-slate-700'
-                    }`}
+                    className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${decisionMode === 'ACCEPT_WITH_OBSERVATION'
+                      ? 'bg-teal-50 border-teal-500 text-teal-900'
+                      : 'bg-white border-slate-200 text-slate-700'
+                      }`}
                   >
                     <MessageSquarePlus className="w-4 h-4" /> {t(lang, 'acceptObsBtn')}
                   </button>
@@ -395,11 +391,10 @@ export function RoQueueView() {
                     type="button"
                     disabled={isSelfSubmitted}
                     onClick={() => setDecisionMode('RETURN')}
-                    className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
-                      decisionMode === 'RETURN'
-                        ? 'bg-rose-50 border-rose-500 text-rose-900'
-                        : 'bg-white border-slate-200 text-slate-700'
-                    }`}
+                    className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${decisionMode === 'RETURN'
+                      ? 'bg-rose-50 border-rose-500 text-rose-900'
+                      : 'bg-white border-slate-200 text-slate-700'
+                      }`}
                   >
                     <RotateCcw className="w-4 h-4" /> {t(lang, 'returnBranchBtn')}
                   </button>
