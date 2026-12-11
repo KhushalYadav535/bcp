@@ -30,9 +30,17 @@ const DEMO_PERSONAS = [
     emp: 'EMP-BR007',
     email: 'rohan.tiwari@demobank.in',
     name: 'Rohan Tiwari',
-    role: 'Branch User • BR007 Shahpura & BR008 Lalghati',
+    role: 'Branch User • BR007 (Shahpura Branch)',
     badge: 'Branch Capture + Offline',
     color: 'border-blue-200 hover:border-blue-400 bg-blue-50/40',
+  },
+  {
+    emp: 'EMP-BR008',
+    email: 'kavita.joshi@demobank.in',
+    name: 'Kavita Joshi',
+    role: 'Branch User • BR008 (Lalghati Branch)',
+    badge: 'Branch Capture + Offline',
+    color: 'border-cyan-200 hover:border-cyan-400 bg-cyan-50/40',
   },
   {
     emp: 'EMP-RO01',
