@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Layers,
   PauseCircle,
+  Pencil,
   Plus,
   ShieldCheck,
   Trash2,
@@ -35,6 +36,10 @@ export function SuperAdminView({ onNavigate }: { onNavigate: (tab: NavTab) => vo
   const [contactEmail, setContactEmail] = useState('');
   const [notes, setNotes] = useState('');
   const [creating, setCreating] = useState(false);
+
+  // Edit Tenant modal state
+  const [editingTenant, setEditingTenant] = useState<TenantInfo | null>(null);
+  const [savingTenant, setSavingTenant] = useState(false);
 
   // Provision Admin modal state (optional & strictly manual)
   const [adminTargetTenant, setAdminTargetTenant] = useState<TenantInfo | null>(null);
@@ -111,6 +116,38 @@ export function SuperAdminView({ onNavigate }: { onNavigate: (tab: NavTab) => vo
       await loadData();
     } catch (e: any) {
       setErr(e.message);
+    }
+  };
+
+  const handleSaveTenantEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTenant) return;
+    setErr('');
+    setMsg('');
+    setSavingTenant(true);
+    try {
+      const res = await apiFetch<{ tenant: TenantInfo }>(
+        `/api/super-admin/tenants/${editingTenant.id}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: editingTenant.name,
+            nameHi: editingTenant.name_hi || '',
+            contactEmail: editingTenant.contact_email || '',
+            notes: editingTenant.notes || '',
+          }),
+        }
+      );
+      if (activeTenant?.id === editingTenant.id) {
+        setActiveTenant({ ...activeTenant, ...res.tenant });
+      }
+      setMsg(`Tenant ${res.tenant.code} updated.`);
+      setEditingTenant(null);
+      await loadData();
+    } catch (e: any) {
+      setErr(e.message || 'Failed to update tenant');
+    } finally {
+      setSavingTenant(false);
     }
   };
 
@@ -323,6 +360,64 @@ export function SuperAdminView({ onNavigate }: { onNavigate: (tab: NavTab) => vo
         </form>
       )}
 
+      {/* Optional Edit Tenant Modal */}
+      {editingTenant && (
+        <form
+          onSubmit={handleSaveTenantEdit}
+          className="premium-card p-6 border-2 border-blue-200 bg-blue-50/20 space-y-4"
+        >
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-extrabold text-slate-900">
+              Edit Tenant — {editingTenant.code}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setEditingTenant(null)}
+              className="text-xs font-bold text-slate-500 hover:text-slate-800"
+            >
+              {t(lang, 'confirmCancel')}
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+            <input
+              required
+              value={editingTenant.name}
+              onChange={(e) => setEditingTenant({ ...editingTenant, name: e.target.value })}
+              placeholder="Tenant / Bank Name"
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+            />
+            <input
+              value={editingTenant.name_hi || ''}
+              onChange={(e) => setEditingTenant({ ...editingTenant, name_hi: e.target.value })}
+              placeholder="Hindi Name"
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+            />
+            <input
+              type="email"
+              value={editingTenant.contact_email || ''}
+              onChange={(e) => setEditingTenant({ ...editingTenant, contact_email: e.target.value })}
+              placeholder="Contact Email"
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+            />
+            <input
+              value={editingTenant.notes || ''}
+              onChange={(e) => setEditingTenant({ ...editingTenant, notes: e.target.value })}
+              placeholder="Notes"
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+            />
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={savingTenant}
+              className="px-4 py-2 rounded-xl bg-blue-700 text-white text-xs font-bold disabled:opacity-60"
+            >
+              {savingTenant ? t(lang, 'executing') : 'Save Tenant Name'}
+            </button>
+          </div>
+        </form>
+      )}
+
       {/* Optional Provision Admin Modal */}
       {adminTargetTenant && (
         <form
@@ -478,6 +573,14 @@ export function SuperAdminView({ onNavigate }: { onNavigate: (tab: NavTab) => vo
                 </button>
 
                 <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setEditingTenant({ ...tenant })}
+                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    Edit
+                  </button>
                   <button
                     type="button"
                     onClick={() => setAdminTargetTenant(tenant)}

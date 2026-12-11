@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, Filter, RefreshCw, Search, ShieldAlert, WifiOff } from 'lucide-react';
+import { Download, Filter, Info, RefreshCw, Search, ShieldAlert, WifiOff } from 'lucide-react';
 import { apiFetch, API_BASE } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { t } from '@/lib/i18n';
@@ -203,6 +203,23 @@ export function RegisterView() {
         </button>
       </div>
 
+      {/* Helpful Onboarding Banner for Branch Users */}
+      {['BRANCH_USER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole) && (
+        <div className="px-4 py-3 rounded-xl bg-blue-50/90 border border-blue-200 text-xs text-blue-950 flex items-start gap-2.5">
+          <Info className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-extrabold">
+              {lang === 'hi' ? 'डेटा और फ़ोटो कैसे भरें:' : 'How to fill compliance data:'}{' '}
+            </span>
+            <span>
+              {lang === 'hi'
+                ? 'नीचे दी गई सूची शून्य स्थिति (Not Captured) से शुरू होती है। किसी भी पैरामीटर की पंक्ति या दाईं ओर बने "कैप्चर व सबमिट करें" बटन पर क्लिक करके फ़ॉर्म खोलें, सभी फ़ील्ड और फ़ोटो साक्ष्य भरें, तथा RO सत्यापन के लिए सबमिट करें।'
+                : 'Rows show "Not Captured" until filled. Click any parameter row below or the "Capture & Submit" button on the right to open the form, upload/capture photo evidence, and submit to the RO for verification.'}
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Register Table */}
       <div className="premium-card overflow-hidden">
         <div className="overflow-x-auto">
@@ -226,15 +243,19 @@ export function RegisterView() {
                 </tr>
               ) : (
                 records.map((r) => (
-                <tr key={r.id} className="hover:bg-blue-50/30 transition">
+                <tr
+                  key={r.id}
+                  onClick={() => setSelectedRecordId(r.id)}
+                  className="hover:bg-blue-50/40 transition cursor-pointer"
+                >
                   <td className="py-3.5 px-5">
-                    <div className="mono-code text-xs font-bold text-blue-800">{r.record_code}</div>
+                    <div className="mono-code text-xs font-bold text-blue-800 hover:underline">{r.record_code}</div>
                     <div className="text-xs text-slate-600 mt-0.5">
                       {r.branch_code} • {lang === 'hi' && r.branch_name_hi ? r.branch_name_hi : r.branch_name}
                     </div>
                   </td>
                   <td className="py-3.5 px-4 max-w-xs">
-                    <div className="text-xs font-bold text-slate-900">
+                    <div className="text-xs font-bold text-slate-900 hover:text-blue-800">
                       {lang === 'hi' && r.parameter_title_hi ? r.parameter_title_hi : r.parameter_title}
                     </div>
                     <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2">
@@ -287,8 +308,15 @@ export function RegisterView() {
                   <td className="py-3.5 px-5 text-right">
                     <button
                       type="button"
-                      onClick={() => setSelectedRecordId(r.id)}
-                      className="px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedRecordId(r.id);
+                      }}
+                      className={
+                        ['BRANCH_USER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole)
+                          ? 'px-3.5 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-sm'
+                          : 'px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold'
+                      }
                     >
                       {['BRANCH_USER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole)
                         ? t(lang, 'captureEvidence')
