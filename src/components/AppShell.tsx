@@ -161,7 +161,30 @@ export function AppShell({
     await markAllNotificationsRead();
   };
 
-  const activeScope = roles.find((r) => r.role === activeRole);
+  const activeAssignments = roles.filter((r) => r.role === activeRole);
+  const activeScope = activeAssignments[0];
+  const uniqueRolesForSelect = Array.from(
+    roles.reduce((map, r) => {
+      const list = map.get(r.role) || [];
+      list.push(r);
+      map.set(r.role, list);
+      return map;
+    }, new Map<string, typeof roles>())
+  );
+  const scopeSummaryText = (() => {
+    if (activeAssignments.length === 0) return '';
+    const branchNames = Array.from(
+      new Set(activeAssignments.map((a) => a.branch_name).filter(Boolean))
+    );
+    if (branchNames.length > 0) return branchNames.join(', ');
+    const regionNames = Array.from(
+      new Set(activeAssignments.map((a) => a.region_name).filter(Boolean))
+    );
+    if (regionNames.length > 0) return regionNames.join(', ');
+    return activeScope?.scope_type === 'PLATFORM'
+      ? t(lang, 'allTenantsPlatform')
+      : t(lang, 'bankWideScope');
+  })();
 
   return (
     <div className="min-h-screen flex bg-[#F7F9FC] text-slate-900">
@@ -208,12 +231,23 @@ export function AppShell({
             }}
             className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800"
           >
-            {roles.map((r) => (
-              <option key={r.id} value={r.role}>
-                {lang === 'hi' ? ROLE_LABELS[r.role]?.hi : ROLE_LABELS[r.role]?.en} (
-                {r.branch_code || r.region_code || (r.scope_type === 'PLATFORM' ? 'PLATFORM' : 'BANK')})
-              </option>
-            ))}
+            {uniqueRolesForSelect.map(([roleKey, list]) => {
+              const scopeTags = Array.from(
+                new Set(
+                  list.map(
+                    (r) =>
+                      r.branch_code ||
+                      r.region_code ||
+                      (r.scope_type === 'PLATFORM' ? 'PLATFORM' : 'BANK')
+                  )
+                )
+              ).join(', ');
+              return (
+                <option key={roleKey} value={roleKey}>
+                  {lang === 'hi' ? ROLE_LABELS[roleKey]?.hi : ROLE_LABELS[roleKey]?.en} ({scopeTags})
+                </option>
+              );
+            })}
           </select>
 
           {activeRole === 'SUPER_ADMIN' ? (
@@ -253,13 +287,7 @@ export function AppShell({
             <div className="text-[11px] text-slate-600 flex items-center justify-between">
               <span>
                 {t(lang, 'scopeLabel')}:{' '}
-                <strong className="text-slate-800">
-                  {activeScope.branch_name ||
-                    activeScope.region_name ||
-                    (activeScope.scope_type === 'PLATFORM'
-                      ? t(lang, 'allTenantsPlatform')
-                      : t(lang, 'bankWideScope'))}
-                </strong>
+                <strong className="text-slate-800">{scopeSummaryText}</strong>
               </span>
             </div>
           )}
