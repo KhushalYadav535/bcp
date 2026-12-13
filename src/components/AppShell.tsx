@@ -204,7 +204,7 @@ export function AppShell({
               <div className="text-sm font-extrabold text-slate-900 leading-tight">
                 {t(lang, 'portalTitle')}
               </div>
-              <div className="text-[11px] font-medium text-slate-500">RBI Governance</div>
+              <div className="text-[11px] font-medium text-slate-500">Branch Governance</div>
             </div>
           </div>
           <button

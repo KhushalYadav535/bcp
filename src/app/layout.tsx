@@ -22,9 +22,9 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Branch Compliance Portal | RBI Regulatory Governance',
+  title: 'Branch Compliance Portal | Branch Governance',
   description:
-    'Perpetual RBI compliance register, geo-stamped evidence forensics, maker-checker governance, and audit portal.',
+    'Perpetual branch compliance register, geo-stamped evidence forensics, maker-checker governance, and audit portal.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

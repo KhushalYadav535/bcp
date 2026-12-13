@@ -1259,7 +1259,7 @@ export function AdminAuditView() {
                 type="text"
                 value={exitReason}
                 onChange={(e) => setExitReason(e.target.value)}
-                placeholder="Exit export justification (e.g., RBI inspection / archival handover)..."
+                placeholder="Exit export justification (e.g., audit inspection / archival handover)..."
                 className="flex-1 min-w-[240px] px-3.5 py-2 rounded-xl border border-slate-200 text-xs"
               />
               <button

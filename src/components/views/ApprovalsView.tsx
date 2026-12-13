@@ -256,7 +256,7 @@ export function ApprovalsView() {
                       </>
                     ) : (
                       <div className="text-slate-600 py-6">
-                        Brand new RBI parameter — approving activates v1 and auto-syncs across {pv.applicable_branch_count ?? 'applicable'} branch(es).
+                        Brand new compliance parameter — approving activates v1 and auto-syncs across {pv.applicable_branch_count ?? 'applicable'} branch(es).
                       </div>
                     )}
                   </div>

@@ -17,6 +17,8 @@ export function RegisterView() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [actorFilter, setActorFilter] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [groupByCategory, setGroupByCategory] = useState(true);
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [statementLoading, setStatementLoading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -160,8 +162,22 @@ export function RegisterView() {
             />
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Filter className="w-3.5 h-3.5 text-slate-400" />
+            <select
+              aria-label="Filter by category"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
+            >
+              <option value="">{lang === 'hi' ? 'सभी श्रेणियां' : 'All Categories'}</option>
+              {Array.from(new Set(records.map((r) => r.category).filter(Boolean))).map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+
             <select
               aria-label="Filter by lifecycle status"
               value={statusFilter}
@@ -189,6 +205,18 @@ export function RegisterView() {
               <option value="RO">RO Check Pending ({summary?.action_ro ?? 0})</option>
               <option value="HO">HO Escalations ({summary?.action_ho ?? 0})</option>
             </select>
+
+            <button
+              type="button"
+              onClick={() => setGroupByCategory((v) => !v)}
+              className={`px-3 py-2 rounded-xl border text-xs font-bold transition ${
+                groupByCategory
+                  ? 'bg-blue-50 border-blue-300 text-blue-900'
+                  : 'bg-white border-slate-200 text-slate-700'
+              }`}
+            >
+              {lang === 'hi' ? 'श्रेणी अनुसार समूह' : 'Group by Category'}
+            </button>
           </div>
         </div>
 
@@ -241,98 +269,132 @@ export function RegisterView() {
                     {t(lang, 'loadingData')}
                   </td>
                 </tr>
-              ) : (
-                records.map((r) => (
-                <tr
-                  key={r.id}
-                  onClick={() => setSelectedRecordId(r.id)}
-                  className="hover:bg-blue-50/40 transition cursor-pointer"
-                >
-                  <td className="py-3.5 px-5">
-                    <div className="mono-code text-xs font-bold text-blue-800 hover:underline">{r.record_code}</div>
-                    <div className="text-xs text-slate-600 mt-0.5">
-                      {r.branch_code} • {lang === 'hi' && r.branch_name_hi ? r.branch_name_hi : r.branch_name}
-                    </div>
-                  </td>
-                  <td className="py-3.5 px-4 max-w-xs">
-                    <div className="text-xs font-bold text-slate-900 hover:text-blue-800">
-                      {lang === 'hi' && r.parameter_title_hi ? r.parameter_title_hi : r.parameter_title}
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2">
-                      <span>{r.category}</span>
-                      {r.is_critical && (
-                        <span className="px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
-                          CRITICAL
+              ) : (() => {
+                const visibleRecords = categoryFilter
+                  ? records.filter((r) => r.category === categoryFilter)
+                  : records;
+
+                if (visibleRecords.length === 0) {
+                  return (
+                    <tr>
+                      <td colSpan={6} className="py-10 text-center text-sm text-slate-600">
+                        {t(lang, 'noRecordsMatchMsg')}
+                      </td>
+                    </tr>
+                  );
+                }
+
+                const renderRecordRow = (r: any) => (
+                  <tr
+                    key={r.id}
+                    onClick={() => setSelectedRecordId(r.id)}
+                    className="hover:bg-blue-50/40 transition cursor-pointer"
+                  >
+                    <td className="py-3.5 px-5">
+                      <div className="mono-code text-xs font-bold text-blue-800 hover:underline">{r.record_code}</div>
+                      <div className="text-xs text-slate-600 mt-0.5">
+                        {r.branch_code} • {lang === 'hi' && r.branch_name_hi ? r.branch_name_hi : r.branch_name}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 max-w-xs">
+                      <div className="text-xs font-bold text-slate-900 hover:text-blue-800">
+                        {lang === 'hi' && r.parameter_title_hi ? r.parameter_title_hi : r.parameter_title}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2">
+                        <span>{lang === 'hi' && r.category_hi ? r.category_hi : r.category}</span>
+                        {r.is_critical && (
+                          <span className="px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
+                            CRITICAL
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <StatusBadge status={r.lifecycle_status} lang={lang} />
+                      {r.lifecycle_status === 'RETURNED_TO_BRANCH' && r.last_decision_comment && (
+                        <div className="text-[11px] text-rose-700 mt-1 line-clamp-1 max-w-[220px]">
+                          RO: {r.last_decision_comment}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-4 text-xs">
+                      <div className="mono-code font-semibold text-slate-800">
+                        v{r.latest_version_number || 0} ({r.latest_response_type || '—'})
+                      </div>
+                      {r.latest_flag_count > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 mt-0.5">
+                          <ShieldAlert className="w-3 h-3" /> {r.latest_flag_count} evidence flag(s)
                         </span>
                       )}
-                    </div>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <StatusBadge status={r.lifecycle_status} lang={lang} />
-                    {r.lifecycle_status === 'RETURNED_TO_BRANCH' && r.last_decision_comment && (
-                      <div className="text-[11px] text-rose-700 mt-1 line-clamp-1 max-w-[220px]">
-                        RO: {r.last_decision_comment}
-                      </div>
-                    )}
-                  </td>
-                  <td className="py-3.5 px-4 text-xs">
-                    <div className="mono-code font-semibold text-slate-800">
-                      v{r.latest_version_number || 0} ({r.latest_response_type || '—'})
-                    </div>
-                    {r.latest_flag_count > 0 && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 mt-0.5">
-                        <ShieldAlert className="w-3 h-3" /> {r.latest_flag_count} evidence flag(s)
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-3.5 px-4 text-xs space-y-1">
-                    {r.due_for_refresh && (
-                      <span className="inline-block px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">
-                        {t(lang, 'dueForRefresh')}
-                      </span>
-                    )}
-                    {r.ro_sla_breached && (
-                      <span className="inline-block px-2 py-0.5 rounded bg-rose-100 text-rose-900 font-bold text-[10px] ml-1">
-                        {t(lang, 'slaBreached')}
-                      </span>
-                    )}
-                    {r.return_count_90d >= 3 && (
-                      <span className="inline-block px-2 py-0.5 rounded bg-rose-700 text-white font-bold text-[10px] ml-1">
-                        {r.return_count_90d}x Returns (90d)
-                      </span>
-                    )}
-                    {!r.due_for_refresh && !r.ro_sla_breached && r.return_count_90d < 3 && (
-                      <span className="text-slate-600">{lang === 'hi' ? 'सही स्थिति' : 'On track'}</span>
-                    )}
-                  </td>
-                  <td className="py-3.5 px-5 text-right">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedRecordId(r.id);
-                      }}
-                      className={
-                        ['BRANCH_USER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole)
-                          ? 'px-3.5 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-sm'
-                          : 'px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold'
-                      }
-                    >
-                      {['BRANCH_USER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole)
-                        ? t(lang, 'captureEvidence')
-                        : t(lang, 'openRecord')}
-                    </button>
-                  </td>
-                </tr>
-              ))
-              )}
-              {!loading && records.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="py-10 text-center text-sm text-slate-600">
-                    {t(lang, 'noRecordsMatchMsg')}
-                  </td>
-                </tr>
-              )}
+                    </td>
+                    <td className="py-3.5 px-4 text-xs space-y-1">
+                      {r.due_for_refresh && (
+                        <span className="inline-block px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">
+                          {t(lang, 'dueForRefresh')}
+                        </span>
+                      )}
+                      {r.ro_sla_breached && (
+                        <span className="inline-block px-2 py-0.5 rounded bg-rose-100 text-rose-900 font-bold text-[10px] ml-1">
+                          {t(lang, 'slaBreached')}
+                        </span>
+                      )}
+                      {r.return_count_90d >= 3 && (
+                        <span className="inline-block px-2 py-0.5 rounded bg-rose-700 text-white font-bold text-[10px] ml-1">
+                          {r.return_count_90d}x Returns (90d)
+                        </span>
+                      )}
+                      {!r.due_for_refresh && !r.ro_sla_breached && r.return_count_90d < 3 && (
+                        <span className="text-slate-600">{lang === 'hi' ? 'सही स्थिति' : 'On track'}</span>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-5 text-right">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedRecordId(r.id);
+                        }}
+                        className={
+                          ['BRANCH_USER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole)
+                            ? 'px-3.5 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-sm'
+                            : 'px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold'
+                        }
+                      >
+                        {['BRANCH_USER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole)
+                          ? t(lang, 'captureEvidence')
+                          : t(lang, 'openRecord')}
+                      </button>
+                    </td>
+                  </tr>
+                );
+
+                if (!groupByCategory) {
+                  return visibleRecords.map(renderRecordRow);
+                }
+
+                const catGroups = new Map<string, { name: string; nameHi?: string; items: any[] }>();
+                for (const rec of visibleRecords) {
+                  const cat = rec.category || 'General';
+                  if (!catGroups.has(cat)) {
+                    catGroups.set(cat, { name: cat, nameHi: rec.category_hi, items: [] });
+                  }
+                  catGroups.get(cat)!.items.push(rec);
+                }
+
+                return Array.from(catGroups.values()).map((grp) => (
+                  <React.Fragment key={grp.name}>
+                    <tr className="bg-slate-100/80 border-y border-slate-200">
+                      <td colSpan={6} className="py-2 px-5 text-xs font-extrabold text-blue-900">
+                        {lang === 'hi' && grp.nameHi ? grp.nameHi : grp.name}{' '}
+                        <span className="ml-1.5 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 text-[10px]">
+                          {grp.items.length}
+                        </span>
+                      </td>
+                    </tr>
+                    {grp.items.map(renderRecordRow)}
+                  </React.Fragment>
+                ));
+              })()}
             </tbody>
           </table>
         </div>

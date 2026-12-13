@@ -20,10 +20,11 @@ const FIELD_TYPES = [
 export function ParametersView() {
   const { activeRole, lang } = usePortal();
   const [parameters, setParameters] = useState<any[]>([]);
+  const [categoryFilter, setCategoryFilter] = useState('');
   const [showBuilder, setShowBuilder] = useState(false);
 
   // Builder state
-  const [code, setCode] = useState('RBI-NEW-08');
+  const [code, setCode] = useState('BR-INF-002');
   const [category, setCategory] = useState('Safety & Premises');
   const [title, setTitle] = useState('');
   const [rbiRef, setRbiRef] = useState('');
@@ -238,7 +239,7 @@ export function ParametersView() {
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block font-bold text-slate-700 mb-1">RBI Circular Reference</label>
+              <label className="block font-bold text-slate-700 mb-1">Circular / Policy Reference</label>
               <input
                 value={rbiRef}
                 onChange={(e) => setRbiRef(e.target.value)}
@@ -487,63 +488,147 @@ export function ParametersView() {
         </form>
       )}
 
-      {/* Parameters List */}
-      {loading && parameters.length === 0 ? (
+      {/* Category Filter Pills & Category-Wise Parameters */}
+      {!loading && parameters.length > 0 && (() => {
+        const categoriesMap = new Map<string, { name: string; nameHi?: string; items: any[] }>();
+        for (const p of parameters) {
+          const cat = p.category || 'General';
+          if (!categoriesMap.has(cat)) {
+            categoriesMap.set(cat, { name: cat, nameHi: p.category_hi, items: [] });
+          }
+          categoriesMap.get(cat)!.items.push(p);
+        }
+        const categoryGroups = Array.from(categoriesMap.values());
+        const visibleGroups = categoryFilter
+          ? categoryGroups.filter((g) => g.name === categoryFilter)
+          : categoryGroups;
+
+        return (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCategoryFilter('')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                  categoryFilter === ''
+                    ? 'bg-blue-700 text-white border-blue-700'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {lang === 'hi' ? 'सभी श्रेणियां' : 'All Categories'} ({parameters.length})
+              </button>
+              {categoryGroups.map((g) => (
+                <button
+                  key={g.name}
+                  type="button"
+                  onClick={() => setCategoryFilter(g.name === categoryFilter ? '' : g.name)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                    categoryFilter === g.name
+                      ? 'bg-blue-700 text-white border-blue-700'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {lang === 'hi' && g.nameHi ? g.nameHi : g.name} ({g.items.length})
+                </button>
+              ))}
+            </div>
+
+            {visibleGroups.map((group) => (
+              <section key={group.name} className="space-y-3">
+                <div className="flex items-center justify-between px-1 border-b border-slate-200 pb-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-900 text-xs font-extrabold">
+                      {lang === 'hi' && group.nameHi ? group.nameHi : group.name}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-500">
+                      {group.items.length} {lang === 'hi' ? 'पैरामीटर' : 'parameter(s)'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {group.items.map((p) => {
+                    const activeOrLatest = p.active_version || p.versions?.[0];
+                    const schemaFields: any[] = Array.isArray(activeOrLatest?.fields_schema)
+                      ? activeOrLatest.fields_schema
+                      : [];
+                    return (
+                      <div key={p.id} className="premium-card p-5 space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="mono-code text-xs font-bold text-blue-800">{p.code}</span>
+                              <span className="text-[11px] font-semibold text-slate-600">
+                                {lang === 'hi' && p.category_hi ? p.category_hi : p.category}
+                              </span>
+                            </div>
+                            <h3 className="text-sm font-extrabold text-slate-900 mt-1">
+                              {lang === 'hi' && activeOrLatest?.title_hi
+                                ? activeOrLatest.title_hi
+                                : activeOrLatest?.title}
+                            </h3>
+                            {schemaFields.length > 0 && (
+                              <div className="mt-1.5 flex flex-wrap gap-1">
+                                {schemaFields.map((f: any) => (
+                                  <span
+                                    key={f.key}
+                                    className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-medium"
+                                  >
+                                    {lang === 'hi' && f.labelHi ? f.labelHi : f.label} ({f.type})
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          {(p.versions || []).map((v: any) => (
+                            <div
+                              key={v.id}
+                              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
+                            >
+                              <div>
+                                <span className="mono-code font-bold">v{v.version_number}</span>{' '}
+                                <span
+                                  className={`ml-1.5 px-2 py-0.5 rounded text-[10px] font-bold ${
+                                    v.status === 'ACTIVE'
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : v.status === 'PENDING_APPROVAL'
+                                        ? 'bg-amber-100 text-amber-800'
+                                        : 'bg-slate-200 text-slate-700'
+                                  }`}
+                                >
+                                  {v.status}
+                                </span>
+                                <span className="ml-2 text-slate-600">
+                                  {v.fields_schema?.length || 0} fields
+                                </span>
+                              </div>
+                              {v.status === 'DRAFT' && canEdit && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSubmitVersion(v.id)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-700 text-white text-[11px] font-bold"
+                                >
+                                  <Send className="w-3 h-3" /> {t(lang, 'submitForApprovalBtn')}
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
+        );
+      })()}
+      {loading && parameters.length === 0 && (
         <div className="premium-card p-8 text-center text-xs text-slate-600 animate-pulse">
           {t(lang, 'loadingData')}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {parameters.map((p) => (
-            <div key={p.id} className="premium-card p-5 space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="mono-code text-xs font-bold text-blue-800">{p.code}</span>
-                    <span className="text-[11px] font-semibold text-slate-600">{p.category}</span>
-                  </div>
-                  <h3 className="text-sm font-extrabold text-slate-900 mt-1">
-                    {lang === 'hi' && (p.active_version?.title_hi || p.versions?.[0]?.title_hi)
-                      ? p.active_version?.title_hi || p.versions?.[0]?.title_hi
-                      : p.active_version?.title || p.versions?.[0]?.title}
-                  </h3>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                {(p.versions || []).map((v: any) => (
-                  <div
-                    key={v.id}
-                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
-                  >
-                    <div>
-                      <span className="mono-code font-bold">v{v.version_number}</span>{' '}
-                      <span
-                        className={`ml-1.5 px-2 py-0.5 rounded text-[10px] font-bold ${v.status === 'ACTIVE'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : v.status === 'PENDING_APPROVAL'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-slate-200 text-slate-700'
-                          }`}
-                      >
-                        {v.status}
-                      </span>
-                      <span className="ml-2 text-slate-600">{v.fields_schema?.length || 0} fields</span>
-                    </div>
-                    {v.status === 'DRAFT' && canEdit && (
-                      <button
-                        type="button"
-                        onClick={() => handleSubmitVersion(v.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-700 text-white text-[11px] font-bold"
-                      >
-                        <Send className="w-3 h-3" /> {t(lang, 'submitForApprovalBtn')}
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
         </div>
       )}
     </div>

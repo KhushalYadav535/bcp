@@ -547,7 +547,7 @@ export function RecordCaptureDrawer({
                       clearFieldError('naReason');
                     }}
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
-                    placeholder="Explain clearly why this RBI parameter does not apply to this branch..."
+                    placeholder="Explain clearly why this parameter does not apply to this branch..."
                   />
                 </div>
               )}
