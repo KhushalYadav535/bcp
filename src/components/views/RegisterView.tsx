@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Building2,
   ChevronDown,
@@ -314,123 +315,139 @@ export function RegisterView() {
           const selectedGroup = categoryGroups.find((g) => g.name === expandedCategory) || null;
           const canCapture = ['BRANCH_USER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole);
 
+          const handleSelectCategory = (name: string | null) => {
+            setExpandedCategory(name);
+            if (!name) setCategoryFilter('');
+            if (typeof window !== 'undefined') {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+          };
+
           return (
-            <div className="space-y-6">
-              {/* Category Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {categoryGroups.map((grp) => {
-                  const isSelected = expandedCategory === grp.name;
-                  const notCapCnt = grp.items.filter((i) => i.lifecycle_status === 'NOT_CAPTURED').length;
-                  const pendingRoCnt = grp.items.filter((i) =>
-                    ['PENDING_RO_CHECK', 'REFERRED_TO_RO'].includes(i.lifecycle_status)
-                  ).length;
-                  const acceptedCnt = grp.items.filter((i) =>
-                    ['ACCEPTED', 'ACCEPTED_WITH_OBSERVATION'].includes(i.lifecycle_status)
-                  ).length;
-                  const returnedCnt = grp.items.filter((i) => i.lifecycle_status === 'RETURNED_TO_BRANCH').length;
-                  const pct = grp.items.length > 0 ? Math.round((acceptedCnt / grp.items.length) * 100) : 0;
+            <div className="space-y-5">
+              {!selectedGroup ? (
+                /* Step 1: Category Cards Grid */
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {categoryGroups.map((grp) => {
+                    const notCapCnt = grp.items.filter((i) => i.lifecycle_status === 'NOT_CAPTURED').length;
+                    const pendingRoCnt = grp.items.filter((i) =>
+                      ['PENDING_RO_CHECK', 'REFERRED_TO_RO'].includes(i.lifecycle_status)
+                    ).length;
+                    const acceptedCnt = grp.items.filter((i) =>
+                      ['ACCEPTED', 'ACCEPTED_WITH_OBSERVATION'].includes(i.lifecycle_status)
+                    ).length;
+                    const returnedCnt = grp.items.filter((i) => i.lifecycle_status === 'RETURNED_TO_BRANCH').length;
+                    const pct = grp.items.length > 0 ? Math.round((acceptedCnt / grp.items.length) * 100) : 0;
 
-                  return (
-                    <button
-                      key={grp.name}
-                      type="button"
-                      onClick={() => setExpandedCategory((prev) => (prev === grp.name ? null : grp.name))}
-                      className={`premium-card p-5 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 ${
-                        isSelected
-                          ? 'ring-2 ring-blue-600 border-blue-400 bg-blue-50/40 shadow-md'
-                          : 'hover:border-blue-300 hover:shadow-md bg-white'
-                      }`}
-                    >
-                      <div className="space-y-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0">
-                            <FolderOpen className="w-5 h-5" />
+                    return (
+                      <button
+                        key={grp.name}
+                        type="button"
+                        onClick={() => handleSelectCategory(grp.name)}
+                        className="premium-card p-5 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 hover:border-blue-400 hover:shadow-md bg-white group"
+                      >
+                        <div className="space-y-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 group-hover:bg-blue-700 group-hover:text-white transition flex items-center justify-center shrink-0">
+                              <FolderOpen className="w-5 h-5" />
+                            </div>
+                            <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-[11px] font-extrabold">
+                              {grp.items.length} {lang === 'hi' ? 'मद' : grp.items.length === 1 ? 'Item' : 'Items'}
+                            </span>
                           </div>
-                          <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-[11px] font-extrabold">
-                            {grp.items.length} {lang === 'hi' ? 'मद' : grp.items.length === 1 ? 'Item' : 'Items'}
+
+                          <div>
+                            <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-blue-800 transition leading-snug">
+                              {lang === 'hi' && grp.nameHi ? grp.nameHi : grp.name}
+                            </h3>
+                            <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                              <div
+                                className="h-full bg-emerald-600 transition-all"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap gap-1.5">
+                            {returnedCnt > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">
+                                {returnedCnt} Returned
+                              </span>
+                            )}
+                            {pendingRoCnt > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                {pendingRoCnt} Pending RO
+                              </span>
+                            )}
+                            {acceptedCnt > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                {acceptedCnt} Accepted
+                              </span>
+                            )}
+                            {notCapCnt > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold">
+                                {notCapCnt} Not Captured
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-blue-700">
+                          <span>
+                            {lang === 'hi' ? 'आइटम देखने के लिए क्लिक करें' : 'Open category cards'}
                           </span>
+                          <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                         </div>
-
-                        <div>
-                          <h3 className="text-sm font-extrabold text-slate-900 leading-snug">
-                            {lang === 'hi' && grp.nameHi ? grp.nameHi : grp.name}
-                          </h3>
-                          <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                            <div
-                              className="h-full bg-emerald-600 transition-all"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap gap-1.5">
-                          {returnedCnt > 0 && (
-                            <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">
-                              {returnedCnt} Returned
-                            </span>
-                          )}
-                          {pendingRoCnt > 0 && (
-                            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
-                              {pendingRoCnt} Pending RO
-                            </span>
-                          )}
-                          {acceptedCnt > 0 && (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                              {acceptedCnt} Accepted
-                            </span>
-                          )}
-                          {notCapCnt > 0 && (
-                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold">
-                              {notCapCnt} Not Captured
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-blue-700">
-                        <span>
-                          {isSelected
-                            ? lang === 'hi'
-                              ? 'चयनित श्रेणी • आइटम नीचे देखें'
-                              : 'Selected • Viewing items below'
-                            : lang === 'hi'
-                              ? 'आइटम देखने के लिए क्लिक करें'
-                              : 'Click to open category'}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                /* Step 2: In-Place Drill-Down -> Breadcrumb + Item Cards Right in Front of Eyes */
+                <section className="space-y-4">
+                  <div className="premium-card p-4 bg-blue-50/80 border-blue-200 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectCategory(null)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-extrabold text-slate-800 shadow-2xs"
+                        >
+                          <ArrowLeft className="w-3.5 h-3.5" />
+                          {lang === 'hi' ? 'सभी श्रेणियां' : 'All Categories'}
+                        </button>
+                        <ChevronRight className="w-4 h-4 text-slate-400" />
+                        <span className="px-2.5 py-1 rounded-lg bg-blue-700 text-white text-xs font-extrabold">
+                          {lang === 'hi' && selectedGroup.nameHi ? selectedGroup.nameHi : selectedGroup.name}
                         </span>
-                        {isSelected ? (
-                          <ChevronDown className="w-4 h-4" />
-                        ) : (
-                          <ArrowRight className="w-4 h-4" />
-                        )}
+                        <span className="text-xs font-bold text-slate-700">
+                          ({selectedGroup.items.length}{' '}
+                          {lang === 'hi' ? 'आइटम — फ़ॉर्म खोलने के लिए कार्ड पर क्लिक करें' : 'items — click any card to open form'})
+                        </span>
                       </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Selected Category -> Item Cards Grid */}
-              {selectedGroup && (
-                <section className="space-y-4 pt-2">
-                  <div className="premium-card p-4 bg-blue-50/70 border-blue-200 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <span className="px-2.5 py-1 rounded-lg bg-blue-700 text-white text-xs font-extrabold">
-                        {lang === 'hi' && selectedGroup.nameHi ? selectedGroup.nameHi : selectedGroup.name}
-                      </span>
-                      <span className="text-xs font-bold text-slate-700">
-                        {selectedGroup.items.length}{' '}
-                        {lang === 'hi' ? 'अनुपालन कार्ड — फ़ॉर्म खोलने के लिए किसी भी कार्ड पर क्लिक करें' : 'card(s) — click any card below to open the form'}
-                      </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setExpandedCategory(null);
-                        setCategoryFilter('');
-                      }}
-                      className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
-                    >
-                      {lang === 'hi' ? 'श्रेणी बंद करें' : 'Close Category'}
-                    </button>
+
+                    {categoryGroups.length > 1 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-blue-200/70">
+                        {categoryGroups.map((g) => {
+                          const active = g.name === selectedGroup.name;
+                          return (
+                            <button
+                              key={g.name}
+                              type="button"
+                              onClick={() => handleSelectCategory(g.name)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                                active
+                                  ? 'bg-blue-700 text-white'
+                                  : 'bg-white/90 text-slate-700 border border-blue-200 hover:bg-blue-100/60'
+                              }`}
+                            >
+                              {lang === 'hi' && g.nameHi ? g.nameHi : g.name} ({g.items.length})
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

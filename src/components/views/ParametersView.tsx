@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, ChevronDown, Download, Eye, FolderOpen, Plus, Send, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronRight, Download, Eye, FolderOpen, Plus, Send, Trash2, Upload } from 'lucide-react';
 import { apiFetch, API_BASE } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { t } from '@/lib/i18n';
@@ -501,85 +501,104 @@ export function ParametersView() {
         const categoryGroups = Array.from(categoriesMap.values());
         const selectedGroup = categoryGroups.find((g) => g.name === expandedCategory) || null;
 
+        const handleSelectCat = (name: string | null) => {
+          setExpandedCategory(name);
+          if (typeof window !== 'undefined') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        };
+
         return (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {categoryGroups.map((g) => {
-                const isOpen = expandedCategory === g.name;
-                const activeCount = g.items.filter((p) => p.active_version).length;
-                const totalFields = g.items.reduce((sum, p) => {
-                  const v = p.active_version || p.versions?.[0];
-                  return sum + (Array.isArray(v?.fields_schema) ? v.fields_schema.length : 0);
-                }, 0);
+          <div className="space-y-5">
+            {!selectedGroup ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {categoryGroups.map((g) => {
+                  const activeCount = g.items.filter((p) => p.active_version).length;
+                  const totalFields = g.items.reduce((sum, p) => {
+                    const v = p.active_version || p.versions?.[0];
+                    return sum + (Array.isArray(v?.fields_schema) ? v.fields_schema.length : 0);
+                  }, 0);
 
-                return (
-                  <button
-                    key={g.name}
-                    type="button"
-                    onClick={() => setExpandedCategory(isOpen ? null : g.name)}
-                    className={`premium-card p-5 text-left transition-all cursor-pointer flex flex-col justify-between gap-3.5 ${
-                      isOpen
-                        ? 'ring-2 ring-blue-600 border-blue-400 bg-blue-50/40 shadow-md'
-                        : 'hover:border-blue-300 hover:shadow-md bg-white'
-                    }`}
-                  >
-                    <div className="space-y-2.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0">
-                          <FolderOpen className="w-5 h-5" />
+                  return (
+                    <button
+                      key={g.name}
+                      type="button"
+                      onClick={() => handleSelectCat(g.name)}
+                      className="premium-card p-5 text-left transition-all cursor-pointer flex flex-col justify-between gap-3.5 hover:border-blue-400 hover:shadow-md bg-white group"
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 group-hover:bg-blue-700 group-hover:text-white transition flex items-center justify-center shrink-0">
+                            <FolderOpen className="w-5 h-5" />
+                          </div>
+                          <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-[11px] font-extrabold">
+                            {g.items.length} {lang === 'hi' ? 'पैरामीटर' : 'Params'}
+                          </span>
                         </div>
-                        <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-[11px] font-extrabold">
-                          {g.items.length} {lang === 'hi' ? 'पैरामीटर' : 'Params'}
-                        </span>
+                        <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-blue-800 transition">
+                          {lang === 'hi' && g.nameHi ? g.nameHi : g.name}
+                        </h3>
+                        <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                            {activeCount} Active
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                            {totalFields} Fields
+                          </span>
+                        </div>
                       </div>
-                      <h3 className="text-sm font-extrabold text-slate-900">
-                        {lang === 'hi' && g.nameHi ? g.nameHi : g.name}
-                      </h3>
-                      <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                          {activeCount} Active
+
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-blue-700">
+                        <span>
+                          {lang === 'hi' ? 'पैरामीटर देखने के लिए क्लिक करें' : 'Open category parameters'}
                         </span>
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                          {totalFields} Fields
-                        </span>
+                        <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                       </div>
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-blue-700">
-                      <span>
-                        {isOpen
-                          ? lang === 'hi'
-                            ? 'चयनित • नीचे देखें'
-                            : 'Selected • Viewing below'
-                          : lang === 'hi'
-                            ? 'पैरामीटर देखने के लिए क्लिक करें'
-                            : 'Click to view parameters'}
-                      </span>
-                      {isOpen ? <ChevronDown className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {selectedGroup && (
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
               <section className="space-y-4">
-                <div className="premium-card p-4 bg-blue-50/70 border-blue-200 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="px-2.5 py-1 rounded-lg bg-blue-700 text-white text-xs font-extrabold">
-                      {lang === 'hi' && selectedGroup.nameHi ? selectedGroup.nameHi : selectedGroup.name}
-                    </span>
-                    <span className="text-xs font-bold text-slate-700">
-                      {selectedGroup.items.length} {lang === 'hi' ? 'पैरामीटर कार्ड' : 'parameter card(s)'}
-                    </span>
+                <div className="premium-card p-4 bg-blue-50/80 border-blue-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectCat(null)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-extrabold text-slate-800 shadow-2xs"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        {lang === 'hi' ? 'सभी श्रेणियां' : 'All Categories'}
+                      </button>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                      <span className="px-2.5 py-1 rounded-lg bg-blue-700 text-white text-xs font-extrabold">
+                        {lang === 'hi' && selectedGroup.nameHi ? selectedGroup.nameHi : selectedGroup.name}
+                      </span>
+                      <span className="text-xs font-bold text-slate-700">
+                        ({selectedGroup.items.length} {lang === 'hi' ? 'पैरामीटर कार्ड' : 'parameter card(s)'})
+                      </span>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setExpandedCategory(null)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
-                  >
-                    {lang === 'hi' ? 'बंद करें' : 'Close Category'}
-                  </button>
+
+                  {categoryGroups.length > 1 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-blue-200/70">
+                      {categoryGroups.map((g) => (
+                        <button
+                          key={g.name}
+                          type="button"
+                          onClick={() => handleSelectCat(g.name)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                            g.name === selectedGroup.name
+                              ? 'bg-blue-700 text-white'
+                              : 'bg-white/90 text-slate-700 border border-blue-200 hover:bg-blue-100/60'
+                          }`}
+                        >
+                          {lang === 'hi' && g.nameHi ? g.nameHi : g.name} ({g.items.length})
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
