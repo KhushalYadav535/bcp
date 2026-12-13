@@ -1,7 +1,22 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, ChevronRight, Download, Filter, Info, RefreshCw, Search, ShieldAlert, WifiOff } from 'lucide-react';
+import {
+  ArrowRight,
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  Filter,
+  FolderOpen,
+  Info,
+  LayoutGrid,
+  List,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  WifiOff,
+} from 'lucide-react';
 import { apiFetch, API_BASE } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { t } from '@/lib/i18n';
@@ -18,7 +33,7 @@ export function RegisterView() {
   const [statusFilter, setStatusFilter] = useState('');
   const [actorFilter, setActorFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
-  const [groupByCategory, setGroupByCategory] = useState(true);
+  const [viewMode, setViewMode] = useState<'CARDS' | 'TABLE'>('CARDS');
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [statementLoading, setStatementLoading] = useState(false);
@@ -211,17 +226,32 @@ export function RegisterView() {
               <option value="HO">HO Escalations ({summary?.action_ho ?? 0})</option>
             </select>
 
-            <button
-              type="button"
-              onClick={() => setGroupByCategory((v) => !v)}
-              className={`px-3 py-2 rounded-xl border text-xs font-bold transition ${
-                groupByCategory
-                  ? 'bg-blue-50 border-blue-300 text-blue-900'
-                  : 'bg-white border-slate-200 text-slate-700'
-              }`}
-            >
-              {lang === 'hi' ? 'श्रेणी अनुसार समूह' : 'Group by Category'}
-            </button>
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode('CARDS')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  viewMode === 'CARDS'
+                    ? 'bg-white text-blue-800 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                {lang === 'hi' ? 'कार्ड्स' : 'Cards'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('TABLE')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  viewMode === 'TABLE'
+                    ? 'bg-white text-blue-800 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+                {lang === 'hi' ? 'सूची' : 'Table'}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -246,217 +276,408 @@ export function RegisterView() {
             </span>
             <span>
               {lang === 'hi'
-                ? 'नीचे दी गई सूची शून्य स्थिति (Not Captured) से शुरू होती है। किसी भी पैरामीटर की पंक्ति या दाईं ओर बने "कैप्चर व सबमिट करें" बटन पर क्लिक करके फ़ॉर्म खोलें, सभी फ़ील्ड और फ़ोटो साक्ष्य भरें, तथा RO सत्यापन के लिए सबमिट करें।'
-                : 'Rows show "Not Captured" until filled. Click any parameter row below or the "Capture & Submit" button on the right to open the form, upload/capture photo evidence, and submit to the RO for verification.'}
+                ? 'पहले किसी श्रेणी (Category) कार्ड पर क्लिक करें, फिर खुलने वाले आइटम कार्ड पर क्लिक करके फ़ॉर्म भरें व सबमिट करें।'
+                : 'Click a Category card below to view its compliance items as cards, then click any item card to open the form, capture details/photos, and submit to the RO.'}
             </span>
           </div>
         </div>
       )}
 
-      {/* Register Table */}
-      <div className="premium-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-600 bg-slate-50/50">
-                <th className="py-3 px-5">{t(lang, 'recordCodeBranchCol')}</th>
-                <th className="py-3 px-4">{t(lang, 'parameterCol')}</th>
-                <th className="py-3 px-4">{t(lang, 'statusCol')}</th>
-                <th className="py-3 px-4">{t(lang, 'versionFlagsCol')}</th>
-                <th className="py-3 px-4">{t(lang, 'refreshSlaCol')}</th>
-                <th className="py-3 px-5 text-right">{t(lang, 'actionCol')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading && records.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-10 text-center text-xs font-semibold text-slate-700">
-                    {t(lang, 'loadingData')}
-                  </td>
-                </tr>
-              ) : (() => {
-                const visibleRecords = categoryFilter
-                  ? records.filter((r) => r.category === categoryFilter)
-                  : records;
+      {/* CARDS VIEW: Category Cards Grid -> Selected Category's Item Cards */}
+      {viewMode === 'CARDS' ? (
+        loading && records.length === 0 ? (
+          <div className="premium-card p-10 text-center text-xs font-semibold text-slate-700">
+            {t(lang, 'loadingData')}
+          </div>
+        ) : (() => {
+          const visibleRecords = categoryFilter
+            ? records.filter((r) => r.category === categoryFilter)
+            : records;
 
-                if (visibleRecords.length === 0) {
+          if (visibleRecords.length === 0) {
+            return (
+              <div className="premium-card p-10 text-center text-sm text-slate-600">
+                {t(lang, 'noRecordsMatchMsg')}
+              </div>
+            );
+          }
+
+          const catGroupsMap = new Map<string, { name: string; nameHi?: string; items: any[] }>();
+          for (const rec of visibleRecords) {
+            const cat = rec.category || 'General';
+            if (!catGroupsMap.has(cat)) {
+              catGroupsMap.set(cat, { name: cat, nameHi: rec.category_hi, items: [] });
+            }
+            catGroupsMap.get(cat)!.items.push(rec);
+          }
+          const categoryGroups = Array.from(catGroupsMap.values());
+          const selectedGroup = categoryGroups.find((g) => g.name === expandedCategory) || null;
+          const canCapture = ['BRANCH_USER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole);
+
+          return (
+            <div className="space-y-6">
+              {/* Category Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {categoryGroups.map((grp) => {
+                  const isSelected = expandedCategory === grp.name;
+                  const notCapCnt = grp.items.filter((i) => i.lifecycle_status === 'NOT_CAPTURED').length;
+                  const pendingRoCnt = grp.items.filter((i) =>
+                    ['PENDING_RO_CHECK', 'REFERRED_TO_RO'].includes(i.lifecycle_status)
+                  ).length;
+                  const acceptedCnt = grp.items.filter((i) =>
+                    ['ACCEPTED', 'ACCEPTED_WITH_OBSERVATION'].includes(i.lifecycle_status)
+                  ).length;
+                  const returnedCnt = grp.items.filter((i) => i.lifecycle_status === 'RETURNED_TO_BRANCH').length;
+                  const pct = grp.items.length > 0 ? Math.round((acceptedCnt / grp.items.length) * 100) : 0;
+
                   return (
-                    <tr>
-                      <td colSpan={6} className="py-10 text-center text-sm text-slate-600">
-                        {t(lang, 'noRecordsMatchMsg')}
+                    <button
+                      key={grp.name}
+                      type="button"
+                      onClick={() => setExpandedCategory((prev) => (prev === grp.name ? null : grp.name))}
+                      className={`premium-card p-5 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+                        isSelected
+                          ? 'ring-2 ring-blue-600 border-blue-400 bg-blue-50/40 shadow-md'
+                          : 'hover:border-blue-300 hover:shadow-md bg-white'
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0">
+                            <FolderOpen className="w-5 h-5" />
+                          </div>
+                          <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-[11px] font-extrabold">
+                            {grp.items.length} {lang === 'hi' ? 'मद' : grp.items.length === 1 ? 'Item' : 'Items'}
+                          </span>
+                        </div>
+
+                        <div>
+                          <h3 className="text-sm font-extrabold text-slate-900 leading-snug">
+                            {lang === 'hi' && grp.nameHi ? grp.nameHi : grp.name}
+                          </h3>
+                          <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className="h-full bg-emerald-600 transition-all"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          {returnedCnt > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">
+                              {returnedCnt} Returned
+                            </span>
+                          )}
+                          {pendingRoCnt > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                              {pendingRoCnt} Pending RO
+                            </span>
+                          )}
+                          {acceptedCnt > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                              {acceptedCnt} Accepted
+                            </span>
+                          )}
+                          {notCapCnt > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold">
+                              {notCapCnt} Not Captured
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-blue-700">
+                        <span>
+                          {isSelected
+                            ? lang === 'hi'
+                              ? 'चयनित श्रेणी • आइटम नीचे देखें'
+                              : 'Selected • Viewing items below'
+                            : lang === 'hi'
+                              ? 'आइटम देखने के लिए क्लिक करें'
+                              : 'Click to open category'}
+                        </span>
+                        {isSelected ? (
+                          <ChevronDown className="w-4 h-4" />
+                        ) : (
+                          <ArrowRight className="w-4 h-4" />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Selected Category -> Item Cards Grid */}
+              {selectedGroup && (
+                <section className="space-y-4 pt-2">
+                  <div className="premium-card p-4 bg-blue-50/70 border-blue-200 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <span className="px-2.5 py-1 rounded-lg bg-blue-700 text-white text-xs font-extrabold">
+                        {lang === 'hi' && selectedGroup.nameHi ? selectedGroup.nameHi : selectedGroup.name}
+                      </span>
+                      <span className="text-xs font-bold text-slate-700">
+                        {selectedGroup.items.length}{' '}
+                        {lang === 'hi' ? 'अनुपालन कार्ड — फ़ॉर्म खोलने के लिए किसी भी कार्ड पर क्लिक करें' : 'card(s) — click any card below to open the form'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExpandedCategory(null);
+                        setCategoryFilter('');
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
+                    >
+                      {lang === 'hi' ? 'श्रेणी बंद करें' : 'Close Category'}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                    {selectedGroup.items.map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => setSelectedRecordId(r.id)}
+                        className="premium-card p-5 text-left bg-white hover:border-blue-400 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-3.5"
+                      >
+                        <div className="space-y-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="mono-code text-xs font-bold text-blue-800">{r.record_code}</span>
+                            <StatusBadge status={r.lifecycle_status} lang={lang} />
+                          </div>
+
+                          <h4 className="text-sm font-extrabold text-slate-900 leading-snug">
+                            {lang === 'hi' && r.parameter_title_hi ? r.parameter_title_hi : r.parameter_title}
+                          </h4>
+
+                          <div className="flex items-center gap-1.5 text-xs text-slate-600">
+                            <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span className="truncate">
+                              {r.branch_code} • {lang === 'hi' && r.branch_name_hi ? r.branch_name_hi : r.branch_name}
+                            </span>
+                          </div>
+
+                          {r.lifecycle_status === 'RETURNED_TO_BRANCH' && r.last_decision_comment && (
+                            <div className="p-2 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-800 line-clamp-2">
+                              <strong>RO:</strong> {r.last_decision_comment}
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span className="mono-code px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
+                              v{r.latest_version_number || 0} ({r.latest_response_type || '—'})
+                            </span>
+                            {r.is_critical && (
+                              <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold text-[10px]">
+                                CRITICAL
+                              </span>
+                            )}
+                            {r.due_for_refresh && (
+                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">
+                                {t(lang, 'dueForRefresh')}
+                              </span>
+                            )}
+                            {r.ro_sla_breached && (
+                              <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-900 font-bold text-[10px]">
+                                {t(lang, 'slaBreached')}
+                              </span>
+                            )}
+                            {r.return_count_90d >= 3 && (
+                              <span className="px-2 py-0.5 rounded bg-rose-700 text-white font-bold text-[10px]">
+                                {r.return_count_90d}x Returns (90d)
+                              </span>
+                            )}
+                            {r.latest_flag_count > 0 && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700">
+                                <ShieldAlert className="w-3 h-3" /> {r.latest_flag_count} flag(s)
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs font-bold">
+                          <span className={canCapture ? 'text-blue-700' : 'text-slate-700'}>
+                            {canCapture ? t(lang, 'captureEvidence') : t(lang, 'openRecord')}
+                          </span>
+                          <ArrowRight className={`w-4 h-4 ${canCapture ? 'text-blue-700' : 'text-slate-500'}`} />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+          );
+        })()
+      ) : (
+        /* TABLE VIEW (Fallback / Optional List Mode) */
+        <div className="premium-card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-600 bg-slate-50/50">
+                  <th className="py-3 px-5">{t(lang, 'recordCodeBranchCol')}</th>
+                  <th className="py-3 px-4">{t(lang, 'parameterCol')}</th>
+                  <th className="py-3 px-4">{t(lang, 'statusCol')}</th>
+                  <th className="py-3 px-4">{t(lang, 'versionFlagsCol')}</th>
+                  <th className="py-3 px-4">{t(lang, 'refreshSlaCol')}</th>
+                  <th className="py-3 px-5 text-right">{t(lang, 'actionCol')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {loading && records.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-10 text-center text-xs font-semibold text-slate-700">
+                      {t(lang, 'loadingData')}
+                    </td>
+                  </tr>
+                ) : (() => {
+                  const visibleRecords = categoryFilter
+                    ? records.filter((r) => r.category === categoryFilter)
+                    : records;
+
+                  if (visibleRecords.length === 0) {
+                    return (
+                      <tr>
+                        <td colSpan={6} className="py-10 text-center text-sm text-slate-600">
+                          {t(lang, 'noRecordsMatchMsg')}
+                        </td>
+                      </tr>
+                    );
+                  }
+
+                  const renderRecordRow = (r: any) => (
+                    <tr
+                      key={r.id}
+                      onClick={() => setSelectedRecordId(r.id)}
+                      className="hover:bg-blue-50/40 transition cursor-pointer"
+                    >
+                      <td className="py-3.5 px-5">
+                        <div className="mono-code text-xs font-bold text-blue-800 hover:underline">{r.record_code}</div>
+                        <div className="text-xs text-slate-600 mt-0.5">
+                          {r.branch_code} • {lang === 'hi' && r.branch_name_hi ? r.branch_name_hi : r.branch_name}
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 max-w-xs">
+                        <div className="text-xs font-bold text-slate-900 hover:text-blue-800">
+                          {lang === 'hi' && r.parameter_title_hi ? r.parameter_title_hi : r.parameter_title}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2">
+                          <span>{lang === 'hi' && r.category_hi ? r.category_hi : r.category}</span>
+                          {r.is_critical && (
+                            <span className="px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
+                              CRITICAL
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <StatusBadge status={r.lifecycle_status} lang={lang} />
+                        {r.lifecycle_status === 'RETURNED_TO_BRANCH' && r.last_decision_comment && (
+                          <div className="text-[11px] text-rose-700 mt-1 line-clamp-1 max-w-[220px]">
+                            RO: {r.last_decision_comment}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 text-xs">
+                        <div className="mono-code font-semibold text-slate-800">
+                          v{r.latest_version_number || 0} ({r.latest_response_type || '—'})
+                        </div>
+                        {r.latest_flag_count > 0 && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 mt-0.5">
+                            <ShieldAlert className="w-3 h-3" /> {r.latest_flag_count} evidence flag(s)
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 text-xs space-y-1">
+                        {r.due_for_refresh && (
+                          <span className="inline-block px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">
+                            {t(lang, 'dueForRefresh')}
+                          </span>
+                        )}
+                        {r.ro_sla_breached && (
+                          <span className="inline-block px-2 py-0.5 rounded bg-rose-100 text-rose-900 font-bold text-[10px] ml-1">
+                            {t(lang, 'slaBreached')}
+                          </span>
+                        )}
+                        {r.return_count_90d >= 3 && (
+                          <span className="inline-block px-2 py-0.5 rounded bg-rose-700 text-white font-bold text-[10px] ml-1">
+                            {r.return_count_90d}x Returns (90d)
+                          </span>
+                        )}
+                        {!r.due_for_refresh && !r.ro_sla_breached && r.return_count_90d < 3 && (
+                          <span className="text-slate-600">{lang === 'hi' ? 'सही स्थिति' : 'On track'}</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-5 text-right">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedRecordId(r.id);
+                          }}
+                          className={
+                            ['BRANCH_USER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole)
+                              ? 'px-3.5 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-sm'
+                              : 'px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold'
+                          }
+                        >
+                          {['BRANCH_USER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole)
+                            ? t(lang, 'captureEvidence')
+                            : t(lang, 'openRecord')}
+                        </button>
                       </td>
                     </tr>
                   );
-                }
 
-                const renderRecordRow = (r: any) => (
-                  <tr
-                    key={r.id}
-                    onClick={() => setSelectedRecordId(r.id)}
-                    className="hover:bg-blue-50/40 transition cursor-pointer"
-                  >
-                    <td className="py-3.5 px-5">
-                      <div className="mono-code text-xs font-bold text-blue-800 hover:underline">{r.record_code}</div>
-                      <div className="text-xs text-slate-600 mt-0.5">
-                        {r.branch_code} • {lang === 'hi' && r.branch_name_hi ? r.branch_name_hi : r.branch_name}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 max-w-xs">
-                      <div className="text-xs font-bold text-slate-900 hover:text-blue-800">
-                        {lang === 'hi' && r.parameter_title_hi ? r.parameter_title_hi : r.parameter_title}
-                      </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2">
-                        <span>{lang === 'hi' && r.category_hi ? r.category_hi : r.category}</span>
-                        {r.is_critical && (
-                          <span className="px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
-                            CRITICAL
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <StatusBadge status={r.lifecycle_status} lang={lang} />
-                      {r.lifecycle_status === 'RETURNED_TO_BRANCH' && r.last_decision_comment && (
-                        <div className="text-[11px] text-rose-700 mt-1 line-clamp-1 max-w-[220px]">
-                          RO: {r.last_decision_comment}
-                        </div>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 text-xs">
-                      <div className="mono-code font-semibold text-slate-800">
-                        v{r.latest_version_number || 0} ({r.latest_response_type || '—'})
-                      </div>
-                      {r.latest_flag_count > 0 && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 mt-0.5">
-                          <ShieldAlert className="w-3 h-3" /> {r.latest_flag_count} evidence flag(s)
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 text-xs space-y-1">
-                      {r.due_for_refresh && (
-                        <span className="inline-block px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">
-                          {t(lang, 'dueForRefresh')}
-                        </span>
-                      )}
-                      {r.ro_sla_breached && (
-                        <span className="inline-block px-2 py-0.5 rounded bg-rose-100 text-rose-900 font-bold text-[10px] ml-1">
-                          {t(lang, 'slaBreached')}
-                        </span>
-                      )}
-                      {r.return_count_90d >= 3 && (
-                        <span className="inline-block px-2 py-0.5 rounded bg-rose-700 text-white font-bold text-[10px] ml-1">
-                          {r.return_count_90d}x Returns (90d)
-                        </span>
-                      )}
-                      {!r.due_for_refresh && !r.ro_sla_breached && r.return_count_90d < 3 && (
-                        <span className="text-slate-600">{lang === 'hi' ? 'सही स्थिति' : 'On track'}</span>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-5 text-right">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedRecordId(r.id);
-                        }}
-                        className={
-                          ['BRANCH_USER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole)
-                            ? 'px-3.5 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-sm'
-                            : 'px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold'
-                        }
-                      >
-                        {['BRANCH_USER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole)
-                          ? t(lang, 'captureEvidence')
-                          : t(lang, 'openRecord')}
-                      </button>
-                    </td>
-                  </tr>
-                );
-
-                if (!groupByCategory) {
-                  return visibleRecords.map(renderRecordRow);
-                }
-
-                const catGroups = new Map<string, { name: string; nameHi?: string; items: any[] }>();
-                for (const rec of visibleRecords) {
-                  const cat = rec.category || 'General';
-                  if (!catGroups.has(cat)) {
-                    catGroups.set(cat, { name: cat, nameHi: rec.category_hi, items: [] });
+                  const catGroups = new Map<string, { name: string; nameHi?: string; items: any[] }>();
+                  for (const rec of visibleRecords) {
+                    const cat = rec.category || 'General';
+                    if (!catGroups.has(cat)) {
+                      catGroups.set(cat, { name: cat, nameHi: rec.category_hi, items: [] });
+                    }
+                    catGroups.get(cat)!.items.push(rec);
                   }
-                  catGroups.get(cat)!.items.push(rec);
-                }
 
-                return Array.from(catGroups.values()).map((grp) => {
-                  const isExpanded = expandedCategory === grp.name;
-                  const notCapCnt = grp.items.filter((i) => i.lifecycle_status === 'NOT_CAPTURED').length;
-                  const pendingRoCnt = grp.items.filter((i) => ['PENDING_RO_CHECK', 'REFERRED_TO_RO'].includes(i.lifecycle_status)).length;
-                  const acceptedCnt = grp.items.filter((i) => ['ACCEPTED', 'ACCEPTED_WITH_OBSERVATION'].includes(i.lifecycle_status)).length;
-                  const returnedCnt = grp.items.filter((i) => i.lifecycle_status === 'RETURNED_TO_BRANCH').length;
-
-                  return (
-                    <React.Fragment key={grp.name}>
-                      <tr
-                        onClick={() => setExpandedCategory((prev) => (prev === grp.name ? null : grp.name))}
-                        className={`border-y border-slate-200 cursor-pointer transition ${
-                          isExpanded ? 'bg-blue-50/90' : 'bg-slate-50/90 hover:bg-blue-50/50'
-                        }`}
-                      >
-                        <td colSpan={6} className="py-3 px-5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2.5">
-                              {isExpanded ? (
-                                <ChevronDown className="w-4 h-4 text-blue-800 shrink-0" />
-                              ) : (
-                                <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
-                              )}
-                              <span className="text-xs font-extrabold text-blue-950">
-                                {lang === 'hi' && grp.nameHi ? grp.nameHi : grp.name}
-                              </span>
-                              <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 text-[10px] font-bold">
-                                {grp.items.length}
-                              </span>
-                              {returnedCnt > 0 && (
-                                <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">
-                                  {returnedCnt} Returned
+                  return Array.from(catGroups.values()).map((grp) => {
+                    const isExpanded = expandedCategory === grp.name;
+                    return (
+                      <React.Fragment key={grp.name}>
+                        <tr
+                          onClick={() => setExpandedCategory((prev) => (prev === grp.name ? null : grp.name))}
+                          className={`border-y border-slate-200 cursor-pointer transition ${
+                            isExpanded ? 'bg-blue-50/90' : 'bg-slate-50/90 hover:bg-blue-50/50'
+                          }`}
+                        >
+                          <td colSpan={6} className="py-3 px-5">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2.5">
+                                {isExpanded ? (
+                                  <ChevronDown className="w-4 h-4 text-blue-800 shrink-0" />
+                                ) : (
+                                  <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
+                                )}
+                                <span className="text-xs font-extrabold text-blue-950">
+                                  {lang === 'hi' && grp.nameHi ? grp.nameHi : grp.name}
                                 </span>
-                              )}
-                              {pendingRoCnt > 0 && (
-                                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
-                                  {pendingRoCnt} Pending RO
+                                <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 text-[10px] font-bold">
+                                  {grp.items.length}
                                 </span>
-                              )}
-                              {acceptedCnt > 0 && (
-                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                                  {acceptedCnt} Accepted
-                                </span>
-                              )}
-                              {notCapCnt > 0 && (
-                                <span className="px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-semibold">
-                                  {notCapCnt} Not Captured
-                                </span>
-                              )}
+                              </div>
                             </div>
-                            <span className="text-[11px] font-semibold text-blue-700">
-                              {isExpanded
-                                ? lang === 'hi'
-                                  ? 'बंद करने के लिए क्लिक करें'
-                                  : 'Click to collapse'
-                                : lang === 'hi'
-                                  ? 'खोलने के लिए क्लिक करें'
-                                  : 'Click to expand'}
-                            </span>
-                          </div>
-                        </td>
-                      </tr>
-                      {isExpanded && grp.items.map(renderRecordRow)}
-                    </React.Fragment>
-                  );
-                });
-              })()}
-            </tbody>
-          </table>
+                          </td>
+                        </tr>
+                        {isExpanded && grp.items.map(renderRecordRow)}
+                      </React.Fragment>
+                    );
+                  });
+                })()}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
 
       {selectedRecordId && (
         <RecordCaptureDrawer
