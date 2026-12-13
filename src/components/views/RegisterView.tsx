@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, Filter, Info, RefreshCw, Search, ShieldAlert, WifiOff } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, Filter, Info, RefreshCw, Search, ShieldAlert, WifiOff } from 'lucide-react';
 import { apiFetch, API_BASE } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { t } from '@/lib/i18n';
@@ -19,6 +19,7 @@ export function RegisterView() {
   const [actorFilter, setActorFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [groupByCategory, setGroupByCategory] = useState(true);
+  const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [statementLoading, setStatementLoading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -167,7 +168,11 @@ export function RegisterView() {
             <select
               aria-label="Filter by category"
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setCategoryFilter(val);
+                setExpandedCategory(val || null);
+              }}
               className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
             >
               <option value="">{lang === 'hi' ? 'सभी श्रेणियां' : 'All Categories'}</option>
@@ -381,19 +386,72 @@ export function RegisterView() {
                   catGroups.get(cat)!.items.push(rec);
                 }
 
-                return Array.from(catGroups.values()).map((grp) => (
-                  <React.Fragment key={grp.name}>
-                    <tr className="bg-slate-100/80 border-y border-slate-200">
-                      <td colSpan={6} className="py-2 px-5 text-xs font-extrabold text-blue-900">
-                        {lang === 'hi' && grp.nameHi ? grp.nameHi : grp.name}{' '}
-                        <span className="ml-1.5 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 text-[10px]">
-                          {grp.items.length}
-                        </span>
-                      </td>
-                    </tr>
-                    {grp.items.map(renderRecordRow)}
-                  </React.Fragment>
-                ));
+                return Array.from(catGroups.values()).map((grp) => {
+                  const isExpanded = expandedCategory === grp.name;
+                  const notCapCnt = grp.items.filter((i) => i.lifecycle_status === 'NOT_CAPTURED').length;
+                  const pendingRoCnt = grp.items.filter((i) => ['PENDING_RO_CHECK', 'REFERRED_TO_RO'].includes(i.lifecycle_status)).length;
+                  const acceptedCnt = grp.items.filter((i) => ['ACCEPTED', 'ACCEPTED_WITH_OBSERVATION'].includes(i.lifecycle_status)).length;
+                  const returnedCnt = grp.items.filter((i) => i.lifecycle_status === 'RETURNED_TO_BRANCH').length;
+
+                  return (
+                    <React.Fragment key={grp.name}>
+                      <tr
+                        onClick={() => setExpandedCategory((prev) => (prev === grp.name ? null : grp.name))}
+                        className={`border-y border-slate-200 cursor-pointer transition ${
+                          isExpanded ? 'bg-blue-50/90' : 'bg-slate-50/90 hover:bg-blue-50/50'
+                        }`}
+                      >
+                        <td colSpan={6} className="py-3 px-5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              {isExpanded ? (
+                                <ChevronDown className="w-4 h-4 text-blue-800 shrink-0" />
+                              ) : (
+                                <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
+                              )}
+                              <span className="text-xs font-extrabold text-blue-950">
+                                {lang === 'hi' && grp.nameHi ? grp.nameHi : grp.name}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 text-[10px] font-bold">
+                                {grp.items.length}
+                              </span>
+                              {returnedCnt > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">
+                                  {returnedCnt} Returned
+                                </span>
+                              )}
+                              {pendingRoCnt > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                  {pendingRoCnt} Pending RO
+                                </span>
+                              )}
+                              {acceptedCnt > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                  {acceptedCnt} Accepted
+                                </span>
+                              )}
+                              {notCapCnt > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-semibold">
+                                  {notCapCnt} Not Captured
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11px] font-semibold text-blue-700">
+                              {isExpanded
+                                ? lang === 'hi'
+                                  ? 'बंद करने के लिए क्लिक करें'
+                                  : 'Click to collapse'
+                                : lang === 'hi'
+                                  ? 'खोलने के लिए क्लिक करें'
+                                  : 'Click to expand'}
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                      {isExpanded && grp.items.map(renderRecordRow)}
+                    </React.Fragment>
+                  );
+                });
               })()}
             </tbody>
           </table>
