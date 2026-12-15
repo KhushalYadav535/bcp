@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, API_BASE, uploadEvidenceResumable } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
-import { localizeMessage, RESPONSE_TYPE_LABELS, t } from '@/lib/i18n';
+import { localizeMessage, t } from '@/lib/i18n';
 import { StatusBadge } from '@/components/StatusBadge';
 import { CameraCaptureModal, CapturedPhotoPayload } from '@/components/CameraCaptureModal';
 import { EvidenceLightbox } from '@/components/EvidenceLightbox';
@@ -53,11 +53,8 @@ export function RecordCaptureDrawer({
   const { user, activeRole, lang, isOnline, refreshOfflineQueue } = usePortal();
   const [detail, setDetail] = useState<any>(null);
   const [tab, setTab] = useState<'CAPTURE' | 'HISTORY' | 'AUDITOR'>('CAPTURE');
-  const [responseType, setResponseType] = useState<'COMPLIANT' | 'NOT_APPLICABLE' | 'NON_COMPLIANT'>('COMPLIANT');
+  const responseType = 'COMPLIANT' as const;
   const [fieldResponses, setFieldResponses] = useState<Record<string, any>>({});
-  const [naReason, setNaReason] = useState('');
-  const [actionPlan, setActionPlan] = useState('');
-  const [targetDate, setTargetDate] = useState('');
   const [pendingPhotos, setPendingPhotos] = useState<Record<string, CapturedPhotoPayload>>({});
   const [uploadedEvidenceIds, setUploadedEvidenceIds] = useState<string[]>([]);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
@@ -76,19 +73,11 @@ export function RecordCaptureDrawer({
         const res = await apiFetch<any>(`/api/registers/${recordId}`);
         setDetail(res);
         if (res.draft && res.draft.status !== 'SUBMITTED') {
-          if (res.draft.response_type) setResponseType(res.draft.response_type);
           if (res.draft.field_responses) setFieldResponses(res.draft.field_responses);
-          if (res.draft.na_reason) setNaReason(res.draft.na_reason);
-          if (res.draft.action_plan) setActionPlan(res.draft.action_plan);
-          if (res.draft.target_date) setTargetDate(String(res.draft.target_date).slice(0, 10));
           if (res.draft.status === 'NEEDS_REVIEW') setConflictInfo(res.draft.conflict_details);
         } else if (res.versions && res.versions.length > 0) {
           // SDD 5.3: "Update this item" pre-fills non-evidence values from latest version, NEVER copying evidence
           const latest = res.versions[0];
-          if (latest.response_type) setResponseType(latest.response_type);
-          if (latest.na_reason) setNaReason(latest.na_reason);
-          if (latest.action_plan) setActionPlan(latest.action_plan);
-          if (latest.target_date) setTargetDate(String(latest.target_date).slice(0, 10));
           setFieldResponses(
             buildPrefillNonEvidenceResponses(latest, res.record?.fields_schema || [])
           );
@@ -206,9 +195,6 @@ export function RecordCaptureDrawer({
     // Run identical shared RULE-12 validator locally on web before calling server
     const localErrors = validateComplianceDraft({
       responseType,
-      naReason,
-      actionPlan,
-      targetDate,
       fieldResponses,
       fieldsSchema,
     });
@@ -225,9 +211,6 @@ export function RecordCaptureDrawer({
         method: 'POST',
         body: JSON.stringify({
           responseType,
-          naReason,
-          actionPlan,
-          targetDate,
           fieldResponses,
         }),
       }
@@ -249,9 +232,6 @@ export function RecordCaptureDrawer({
         baseVersionLock: rec.version_lock,
         responseType,
         fieldResponses,
-        naReason,
-        actionPlan,
-        targetDate: targetDate || null,
       }),
     });
     setValidationErrors(res.validationErrors || []);
@@ -282,9 +262,6 @@ export function RecordCaptureDrawer({
           branchId: rec.branch_id,
           responseType,
           fieldResponses,
-          naReason,
-          actionPlan,
-          targetDate,
           expectedVersionLock: rec.version_lock,
           clientCapturedAt: new Date().toISOString(),
           captureLatitude: offlinePhotos[0]?.latitude ?? rec.branch_latitude,
@@ -315,9 +292,6 @@ export function RecordCaptureDrawer({
           responseType,
           fieldResponses,
           evidenceIds: uploadedEvidenceIds,
-          naReason,
-          actionPlan,
-          targetDate: targetDate || null,
           expectedVersionLock: rec.version_lock,
           forceResolveConflict: forceResolve,
           submissionSource: 'WEB',
@@ -501,99 +475,11 @@ export function RecordCaptureDrawer({
                 </div>
               )}
 
-              {/* Response Type Selector */}
-              <div className="space-y-2">
-                <div className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
-                  {t(lang, 'responseTypeLabel')}
+              {/* Dynamic Parameter Fields (all 19 types) */}
+              <div className="space-y-4">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  {t(lang, 'fieldsHeader')}
                 </div>
-                <div className="grid grid-cols-3 gap-2.5">
-                  {(['COMPLIANT', 'NOT_APPLICABLE', 'NON_COMPLIANT'] as const).map((rt) => (
-                    <button
-                      key={rt}
-                      type="button"
-                      disabled={!canBranchCapture}
-                      onClick={() => {
-                        setResponseType(rt);
-                        setValidationErrors([]);
-                      }}
-                      className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition ${responseType === rt
-                        ? rt === 'COMPLIANT'
-                          ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
-                          : rt === 'NON_COMPLIANT'
-                            ? 'bg-rose-50 border-rose-500 text-rose-900'
-                            : 'bg-slate-100 border-slate-500 text-slate-900'
-                        : 'bg-white border-slate-200 text-slate-600'
-                        }`}
-                    >
-                      {lang === 'hi'
-                        ? RESPONSE_TYPE_LABELS[rt]?.hi || rt
-                        : RESPONSE_TYPE_LABELS[rt]?.en || rt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {responseType === 'NOT_APPLICABLE' && (
-                <div>
-                  <label htmlFor="na-reason-input" className="block text-xs font-bold text-slate-700 mb-1">
-                    {t(lang, 'naReasonLabel')}
-                  </label>
-                  <textarea
-                    id="na-reason-input"
-                    rows={3}
-                    value={naReason}
-                    onChange={(e) => {
-                      setNaReason(e.target.value);
-                      clearFieldError('naReason');
-                    }}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
-                    placeholder="Explain clearly why this parameter does not apply to this branch..."
-                  />
-                </div>
-              )}
-
-              {responseType === 'NON_COMPLIANT' && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="sm:col-span-2">
-                    <label htmlFor="action-plan-input" className="block text-xs font-bold text-slate-700 mb-1">
-                      {t(lang, 'actionPlanLabel')}
-                    </label>
-                    <input
-                      id="action-plan-input"
-                      type="text"
-                      value={actionPlan}
-                      onChange={(e) => {
-                        setActionPlan(e.target.value);
-                        clearFieldError('actionPlan');
-                      }}
-                      className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
-                      placeholder="Describe corrective action..."
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="target-date-input" className="block text-xs font-bold text-slate-700 mb-1">
-                      {t(lang, 'targetDateLabel')}
-                    </label>
-                    <input
-                      id="target-date-input"
-                      type="date"
-                      value={targetDate}
-                      onChange={(e) => {
-                        setTargetDate(e.target.value);
-                        clearFieldError('targetDate');
-                      }}
-                      className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Dynamic Parameter Fields (all 8 types) */}
-              {responseType !== 'NOT_APPLICABLE' && (
-                <div className="space-y-4">
-                  <div className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                    {t(lang, 'fieldsHeader')}
-                  </div>
                   {fieldsSchema.map((f) => {
                     const val = fieldResponses[f.key];
                     const hasError = validationErrors.some((e) => e.field === f.key);
@@ -703,20 +589,188 @@ export function RecordCaptureDrawer({
                           </div>
                         )}
 
-                        {(f.type === 'TEXT' || f.type === 'NUMBER' || f.type === 'DATE') && (
+                        {(f.type === 'TEXT' ||
+                          f.type === 'NUMBER' ||
+                          f.type === 'DATE' ||
+                          f.type === 'TIME' ||
+                          f.type === 'DATETIME' ||
+                          f.type === 'EMAIL' ||
+                          f.type === 'PHONE' ||
+                          f.type === 'URL') && (
                           <input
                             id={inputId}
                             type={
-                              f.type === 'NUMBER' ? 'number' : f.type === 'DATE' ? 'date' : 'text'
+                              f.type === 'NUMBER'
+                                ? 'number'
+                                : f.type === 'DATE'
+                                  ? 'date'
+                                  : f.type === 'TIME'
+                                    ? 'time'
+                                    : f.type === 'DATETIME'
+                                      ? 'datetime-local'
+                                      : f.type === 'EMAIL'
+                                        ? 'email'
+                                        : f.type === 'PHONE'
+                                          ? 'tel'
+                                          : f.type === 'URL'
+                                            ? 'url'
+                                            : 'text'
+                            }
+                            placeholder={
+                              f.type === 'EMAIL'
+                                ? 'name@example.com'
+                                : f.type === 'PHONE'
+                                  ? '+91 98765 43210'
+                                  : f.type === 'URL'
+                                    ? 'https://example.com'
+                                    : undefined
                             }
                             disabled={!canBranchCapture}
-                            value={val || ''}
+                            value={val ?? ''}
                             onChange={(e) => {
                               setFieldResponses((prev) => ({ ...prev, [f.key]: e.target.value }));
                               clearFieldError(f.key);
                             }}
-                            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm disabled:bg-slate-50 disabled:text-slate-500"
                           />
+                        )}
+
+                        {f.type === 'TEXTAREA' && (
+                          <textarea
+                            id={inputId}
+                            rows={3}
+                            disabled={!canBranchCapture}
+                            value={val ?? ''}
+                            onChange={(e) => {
+                              setFieldResponses((prev) => ({ ...prev, [f.key]: e.target.value }));
+                              clearFieldError(f.key);
+                            }}
+                            placeholder={lang === 'hi' ? 'विस्तृत विवरण दर्ज करें...' : 'Enter detailed remarks...'}
+                            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm disabled:bg-slate-50 disabled:text-slate-500"
+                          />
+                        )}
+
+                        {f.type === 'DROPDOWN' && (
+                          <select
+                            id={inputId}
+                            disabled={!canBranchCapture}
+                            value={val ?? ''}
+                            onChange={(e) => {
+                              setFieldResponses((prev) => ({ ...prev, [f.key]: e.target.value }));
+                              clearFieldError(f.key);
+                            }}
+                            className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm disabled:bg-slate-50 disabled:text-slate-500"
+                          >
+                            <option value="">{lang === 'hi' ? 'विकल्प चुनें...' : 'Select an option...'}</option>
+                            {(f.options || []).map((opt: string) => (
+                              <option key={opt} value={opt}>
+                                {opt}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+
+                        {f.type === 'RADIO' && (
+                          <div className="flex flex-wrap gap-2">
+                            {(f.options || []).map((opt: string) => {
+                              const selected = val === opt;
+                              return (
+                                <label
+                                  key={opt}
+                                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold transition ${
+                                    selected
+                                      ? 'bg-blue-50 border-blue-500 text-blue-800'
+                                      : 'bg-white border-slate-200 text-slate-700'
+                                  } ${canBranchCapture ? 'cursor-pointer' : 'opacity-60 cursor-not-allowed'}`}
+                                >
+                                  <input
+                                    type="radio"
+                                    name={`radio-${f.key}`}
+                                    disabled={!canBranchCapture}
+                                    checked={selected}
+                                    onChange={() => {
+                                      setFieldResponses((prev) => ({ ...prev, [f.key]: opt }));
+                                      clearFieldError(f.key);
+                                    }}
+                                  />
+                                  {opt}
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {f.type === 'CURRENCY' && (
+                          <div className="flex items-center rounded-lg border border-slate-200 overflow-hidden bg-white">
+                            <span className="px-3 py-2 bg-slate-50 border-r border-slate-200 text-xs font-bold text-slate-700">
+                              ₹
+                            </span>
+                            <input
+                              id={inputId}
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              disabled={!canBranchCapture}
+                              value={val ?? ''}
+                              onChange={(e) => {
+                                setFieldResponses((prev) => ({ ...prev, [f.key]: e.target.value }));
+                                clearFieldError(f.key);
+                              }}
+                              placeholder="0.00"
+                              className="w-full px-3 py-2 text-sm focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
+                            />
+                          </div>
+                        )}
+
+                        {f.type === 'PERCENTAGE' && (
+                          <div className="flex items-center rounded-lg border border-slate-200 overflow-hidden bg-white">
+                            <input
+                              id={inputId}
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="0.1"
+                              disabled={!canBranchCapture}
+                              value={val ?? ''}
+                              onChange={(e) => {
+                                setFieldResponses((prev) => ({ ...prev, [f.key]: e.target.value }));
+                                clearFieldError(f.key);
+                              }}
+                              placeholder="0–100"
+                              className="w-full px-3 py-2 text-sm focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
+                            />
+                            <span className="px-3 py-2 bg-slate-50 border-l border-slate-200 text-xs font-bold text-slate-700">
+                              %
+                            </span>
+                          </div>
+                        )}
+
+                        {f.type === 'RATING' && (
+                          <div className="flex items-center gap-2">
+                            {[1, 2, 3, 4, 5].map((star) => {
+                              const current = Number(val || 0);
+                              const active = current >= star;
+                              return (
+                                <button
+                                  key={star}
+                                  type="button"
+                                  disabled={!canBranchCapture}
+                                  aria-pressed={current === star}
+                                  onClick={() => {
+                                    setFieldResponses((prev) => ({ ...prev, [f.key]: star }));
+                                    clearFieldError(f.key);
+                                  }}
+                                  className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition disabled:opacity-60 disabled:cursor-not-allowed ${
+                                    active
+                                      ? 'bg-amber-100 border-amber-400 text-amber-900'
+                                      : 'bg-white border-slate-200 text-slate-600'
+                                  }`}
+                                >
+                                  ★ {star}
+                                </button>
+                              );
+                            })}
+                          </div>
                         )}
 
                         {f.type === 'MULTISELECT' && (
@@ -780,7 +834,6 @@ export function RecordCaptureDrawer({
                     );
                   })}
                 </div>
-              )}
             </>
           )}
 

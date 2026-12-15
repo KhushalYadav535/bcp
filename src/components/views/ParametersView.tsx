@@ -5,17 +5,31 @@ import { ArrowLeft, ArrowRight, ChevronRight, Download, Eye, FolderOpen, Plus, S
 import { apiFetch, API_BASE } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { t } from '@/lib/i18n';
+import { SUPPORTED_FIELD_TYPES } from '@/lib/complianceValidator.mjs';
 
-const FIELD_TYPES = [
-  'PHOTO',
-  'DOCUMENT',
-  'YES_NO',
-  'NUMBER',
-  'TEXT',
-  'DATE',
-  'MULTISELECT',
-  'CHECKLIST',
-] as const;
+const FIELD_TYPE_LABELS: Record<string, string> = {
+  PHOTO: 'PHOTO — Camera Photo',
+  DOCUMENT: 'DOCUMENT — File / Scan',
+  YES_NO: 'YES_NO — Yes / No',
+  NUMBER: 'NUMBER — Numeric Value',
+  TEXT: 'TEXT — Short Text',
+  TEXTAREA: 'TEXTAREA — Long Text / Remarks',
+  DATE: 'DATE — Calendar Date',
+  TIME: 'TIME — Time (HH:MM)',
+  DATETIME: 'DATETIME — Date & Time',
+  DROPDOWN: 'DROPDOWN — Single Select List',
+  RADIO: 'RADIO — Single Choice Buttons',
+  MULTISELECT: 'MULTISELECT — Multi Select',
+  CHECKLIST: 'CHECKLIST — Mandatory Checklist',
+  EMAIL: 'EMAIL — Email Address',
+  PHONE: 'PHONE — Phone Number',
+  URL: 'URL — Web Link (http/https)',
+  CURRENCY: 'CURRENCY — Amount (₹)',
+  PERCENTAGE: 'PERCENTAGE — 0–100%',
+  RATING: 'RATING — 1–5 Scale',
+};
+
+const OPTION_FIELD_TYPES = new Set(['DROPDOWN', 'RADIO', 'MULTISELECT', 'CHECKLIST']);
 
 export function ParametersView() {
   const { activeRole, lang } = usePortal();
@@ -285,11 +299,11 @@ export function ParametersView() {
             </label>
           </div>
 
-          {/* 8-Type Field Builder */}
+          {/* Dynamic Multi-Type Field Builder */}
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold text-slate-800 uppercase">
-                8-Type Field Builder ({fieldsSchema.length} fields)
+                {SUPPORTED_FIELD_TYPES.length}-Type Field Builder ({fieldsSchema.length} fields)
               </span>
               <button
                 type="button"
@@ -310,62 +324,83 @@ export function ParametersView() {
                 + Add Field
               </button>
             </div>
-            {fieldsSchema.map((f, idx) => (
-              <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center text-xs">
-                <input
-                  value={f.key}
-                  onChange={(e) => {
-                    const next = [...fieldsSchema];
-                    next[idx].key = e.target.value;
-                    setFieldsSchema(next);
-                  }}
-                  placeholder="key"
-                  className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 mono-code bg-white"
-                />
-                <input
-                  value={f.label}
-                  onChange={(e) => {
-                    const next = [...fieldsSchema];
-                    next[idx].label = e.target.value;
-                    setFieldsSchema(next);
-                  }}
-                  placeholder="Label"
-                  className="sm:col-span-4 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
-                />
-                <select
-                  value={f.type}
-                  onChange={(e) => {
-                    const next = [...fieldsSchema];
-                    next[idx].type = e.target.value;
-                    setFieldsSchema(next);
-                  }}
-                  className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold"
-                >
-                  {FIELD_TYPES.map((ft) => (
-                    <option key={ft} value={ft}>
-                      {ft}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  value={f.optionsText || ''}
-                  onChange={(e) => {
-                    const next = [...fieldsSchema];
-                    next[idx].optionsText = e.target.value;
-                    setFieldsSchema(next);
-                  }}
-                  placeholder="Options (comma-sep for CHECKLIST/MULTISELECT)"
-                  className="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
-                />
-                <button
-                  type="button"
-                  onClick={() => setFieldsSchema((p) => p.filter((_, i) => i !== idx))}
-                  className="sm:col-span-1 p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg justify-self-end"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
+            {fieldsSchema.map((f, idx) => {
+              const usesOptions = OPTION_FIELD_TYPES.has(f.type);
+              return (
+                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center text-xs">
+                  <input
+                    value={f.key}
+                    onChange={(e) => {
+                      const next = [...fieldsSchema];
+                      next[idx].key = e.target.value;
+                      setFieldsSchema(next);
+                    }}
+                    placeholder="key"
+                    className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 mono-code bg-white"
+                  />
+                  <input
+                    value={f.label}
+                    onChange={(e) => {
+                      const next = [...fieldsSchema];
+                      next[idx].label = e.target.value;
+                      setFieldsSchema(next);
+                    }}
+                    placeholder="Label"
+                    className="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
+                  />
+                  <select
+                    value={f.type}
+                    onChange={(e) => {
+                      const next = [...fieldsSchema];
+                      next[idx].type = e.target.value;
+                      setFieldsSchema(next);
+                    }}
+                    className="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold"
+                  >
+                    {SUPPORTED_FIELD_TYPES.map((ft) => (
+                      <option key={ft} value={ft}>
+                        {FIELD_TYPE_LABELS[ft] || ft}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    value={f.optionsText || ''}
+                    disabled={!usesOptions}
+                    onChange={(e) => {
+                      const next = [...fieldsSchema];
+                      next[idx].optionsText = e.target.value;
+                      setFieldsSchema(next);
+                    }}
+                    placeholder={
+                      usesOptions
+                        ? 'Options (comma-separated)'
+                        : 'No options needed'
+                    }
+                    className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white disabled:bg-slate-100 disabled:text-slate-400"
+                  />
+                  <label className="sm:col-span-1 inline-flex items-center justify-center gap-1 font-semibold text-slate-700 cursor-pointer" title="Required field">
+                    <input
+                      type="checkbox"
+                      checked={f.required !== false}
+                      onChange={(e) => {
+                        const next = [...fieldsSchema];
+                        next[idx].required = e.target.checked;
+                        setFieldsSchema(next);
+                      }}
+                    />
+                    <span className="text-[11px]">Req</span>
+                  </label>
+                  <button
+                    type="button"
+                    aria-label="Remove field"
+                    onClick={() => setFieldsSchema((p) => p.filter((_, i) => i !== idx))}
+                    className="sm:col-span-1 p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg justify-self-end"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              );
+            })}
           </div>
 
           {/* Applicability Rule Builder + Live Preview */}

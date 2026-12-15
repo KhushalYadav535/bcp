@@ -1,9 +1,40 @@
-export const SUPPORTED_FIELD_TYPES: readonly string[];
+export declare const SUPPORTED_FIELD_TYPES: readonly [
+  'PHOTO',
+  'DOCUMENT',
+  'YES_NO',
+  'NUMBER',
+  'TEXT',
+  'TEXTAREA',
+  'DATE',
+  'TIME',
+  'DATETIME',
+  'DROPDOWN',
+  'RADIO',
+  'MULTISELECT',
+  'CHECKLIST',
+  'EMAIL',
+  'PHONE',
+  'URL',
+  'CURRENCY',
+  'PERCENTAGE',
+  'RATING',
+];
 
-export interface ValidationErrorItem {
+export interface ValidationIssue {
   field: string;
   label?: string;
   message: string;
+}
+
+export interface SchemaFieldDef {
+  key: string;
+  label: string;
+  labelHi?: string;
+  type: (typeof SUPPORTED_FIELD_TYPES)[number] | string;
+  required?: boolean;
+  options?: string[];
+  helpText?: string;
+  allowDocumentPicker?: boolean;
 }
 
 export function validateComplianceDraft(input: {
@@ -11,12 +42,6 @@ export function validateComplianceDraft(input: {
   naReason?: string | null;
   actionPlan?: string | null;
   targetDate?: string | null;
-  fieldResponses?: Record<string, any>;
-  fieldsSchema?: Array<{
-    key: string;
-    label: string;
-    type: string;
-    required?: boolean;
-    options?: string[];
-  }>;
-}): ValidationErrorItem[];
+  fieldResponses?: Record<string, unknown>;
+  fieldsSchema?: SchemaFieldDef[];
+}): ValidationIssue[];
