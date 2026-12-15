@@ -51,14 +51,6 @@ const DEMO_PERSONAS = [
     color: 'border-amber-200 hover:border-amber-400 bg-amber-50/40',
   },
   {
-    emp: 'EMP-RO02',
-    email: 'rajesh.sharma@demobank.in',
-    name: 'Rajesh Sharma',
-    role: 'Multi-Role: RO-NORTH + BR004',
-    badge: 'Multi-Role Scope Switch',
-    color: 'border-indigo-200 hover:border-indigo-400 bg-indigo-50/40',
-  },
-  {
     emp: 'EMP-HOSUP',
     email: 'ananya.deshmukh@demobank.in',
     name: 'Ananya Deshmukh',
