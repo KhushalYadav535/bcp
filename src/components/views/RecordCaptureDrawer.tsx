@@ -728,13 +728,14 @@ export function RecordCaptureDrawer({
                                 <button
                                   key={opt}
                                   type="button"
+                                  disabled={!canBranchCapture}
                                   onClick={() => {
                                     const next = checked
                                       ? arr.filter((x) => x !== opt)
                                       : [...arr, opt];
                                     setFieldResponses((prev) => ({ ...prev, [f.key]: next }));
                                   }}
-                                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${checked
+                                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold disabled:opacity-60 disabled:cursor-not-allowed ${checked
                                     ? 'bg-blue-50 border-blue-500 text-blue-800'
                                     : 'bg-white border-slate-200 text-slate-600'
                                     }`}
@@ -753,10 +754,13 @@ export function RecordCaptureDrawer({
                               return (
                                 <label
                                   key={opt}
-                                  className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
+                                  className={`flex items-center gap-2 text-xs text-slate-700 ${
+                                    canBranchCapture ? 'cursor-pointer' : 'opacity-60 cursor-not-allowed'
+                                  }`}
                                 >
                                   <input
                                     type="checkbox"
+                                    disabled={!canBranchCapture}
                                     checked={Boolean(obj[opt])}
                                     onChange={(e) =>
                                       setFieldResponses((prev) => ({

@@ -2,8 +2,15 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
+  Building2,
   CheckCircle2,
+  ChevronRight,
   Eye,
+  FolderOpen,
+  LayoutGrid,
+  List,
   MessageSquarePlus,
   RotateCcw,
   ShieldAlert,
@@ -31,6 +38,9 @@ export function RoQueueView() {
   const [queue, setQueue] = useState<any[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
+  const [queueMode, setQueueMode] = useState<'CARDS' | 'LIST'>('CARDS');
+  const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [decisionMode, setDecisionMode] = useState<'ACCEPT' | 'ACCEPT_WITH_OBSERVATION' | 'RETURN'>('ACCEPT');
   const [reasonCode, setReasonCode] = useState(RETURN_REASONS[0]);
   const [comment, setComment] = useState('');
@@ -60,8 +70,25 @@ export function RoQueueView() {
     setQueue([]);
     setSelectedId(null);
     setCheckedIds([]);
+    setSelectedBranchId(null);
+    setSelectedCategory(null);
     loadQueue();
   }, [loadQueue, activeRole]);
+
+  useEffect(() => {
+    if (selectedBranchId && !queue.some((q) => q.branch_id === selectedBranchId)) {
+      setSelectedBranchId(null);
+      setSelectedCategory(null);
+      return;
+    }
+    if (
+      selectedBranchId &&
+      selectedCategory &&
+      !queue.some((q) => q.branch_id === selectedBranchId && (q.category || 'General') === selectedCategory)
+    ) {
+      setSelectedCategory(null);
+    }
+  }, [queue, selectedBranchId, selectedCategory]);
 
   const current = queue.find((q) => q.id === selectedId) || null;
   const isSelfSubmitted = current?.latest_version?.submitted_by === user?.id;
@@ -138,26 +165,56 @@ export function RoQueueView() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left Queue List */}
+        {/* Left Queue Panel (Card Drill-Down: Branch → Category → Items, with All List toggle) */}
         <div className="lg:col-span-4 premium-card overflow-hidden flex flex-col max-h-[78vh]">
-          <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-extrabold text-slate-900">
-                {t(lang, 'checkingQueueTitle')} ({queue.length})
-              </h2>
-              <p className="text-[11px] text-slate-600">{t(lang, 'hoReferredFirstHint')}</p>
+          <div className="p-4 border-b border-slate-200 bg-slate-50/70 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-900">
+                  {t(lang, 'checkingQueueTitle')} ({queue.length})
+                </h2>
+                <p className="text-[11px] text-slate-600">{t(lang, 'hoReferredFirstHint')}</p>
+              </div>
+              <button
+                type="button"
+                disabled={checkedIds.length === 0}
+                onClick={handleBulkAccept}
+                className="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold disabled:opacity-40 shrink-0"
+              >
+                {t(lang, 'bulkAcceptClean')} ({checkedIds.length})
+              </button>
             </div>
-            <button
-              type="button"
-              disabled={checkedIds.length === 0}
-              onClick={handleBulkAccept}
-              className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold disabled:opacity-40"
-            >
-              {t(lang, 'bulkAcceptClean')} ({checkedIds.length})
-            </button>
+            {queue.length > 0 && (
+              <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setQueueMode('CARDS')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                    queueMode === 'CARDS'
+                      ? 'bg-blue-700 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <LayoutGrid className="w-3 h-3" />
+                  {lang === 'hi' ? 'कार्ड्स' : 'Branch Cards'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQueueMode('LIST')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                    queueMode === 'LIST'
+                      ? 'bg-blue-700 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <List className="w-3 h-3" />
+                  {lang === 'hi' ? 'सभी सूची' : 'All Items'}
+                </button>
+              </div>
+            )}
           </div>
 
-          <div className="divide-y divide-slate-100 overflow-y-auto flex-1">
+          <div className="overflow-y-auto flex-1">
             {loading && queue.length === 0 ? (
               <div className="p-6 text-xs text-slate-600 text-center animate-pulse">
                 {t(lang, 'loadingQueue')}
@@ -166,57 +223,335 @@ export function RoQueueView() {
               <div className="p-8 text-xs text-slate-600 text-center">
                 {t(lang, 'queueEmptyMsg')}
               </div>
-            ) : (
-              queue.map((q) => {
-                const flagged = (q.latest_evidence || []).some((e: any) => e.has_flags);
-                const selfSub = q.latest_version?.submitted_by === user?.id;
-                const active = q.id === current?.id;
-                return (
-                  <div
-                    key={q.id}
-                    className={`p-3.5 flex items-start gap-2.5 cursor-pointer transition ${active ? 'bg-blue-50/80 border-l-4 border-blue-700' : 'hover:bg-slate-50'
-                      }`}
-                    onClick={() => setSelectedId(q.id)}
-                  >
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${q.record_code} for bulk accept`}
-                      disabled={flagged || selfSub}
-                      checked={checkedIds.includes(q.id)}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={() => toggleBulk(q.id)}
-                      className="mt-1 rounded border-slate-300 disabled:opacity-30"
-                    />
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="mono-code text-xs font-bold text-blue-800">
-                          {q.record_code}
-                        </span>
-                        {q.lifecycle_status === 'REFERRED_TO_RO' && (
-                          <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">
-                            HO REFERRED
+            ) : queueMode === 'LIST' ? (
+              <div className="divide-y divide-slate-100">
+                {queue.map((q) => {
+                  const flagged = (q.latest_evidence || []).some((e: any) => e.has_flags);
+                  const selfSub = q.latest_version?.submitted_by === user?.id;
+                  const active = q.id === current?.id;
+                  return (
+                    <div
+                      key={q.id}
+                      className={`p-3.5 flex items-start gap-2.5 cursor-pointer transition ${active ? 'bg-blue-50/80 border-l-4 border-blue-700' : 'hover:bg-slate-50'
+                        }`}
+                      onClick={() => setSelectedId(q.id)}
+                    >
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${q.record_code} for bulk accept`}
+                        disabled={flagged || selfSub}
+                        checked={checkedIds.includes(q.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={() => toggleBulk(q.id)}
+                        className="mt-1 rounded border-slate-300 disabled:opacity-30"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="mono-code text-xs font-bold text-blue-800">
+                            {q.record_code}
                           </span>
-                        )}
-                      </div>
-                      <div className="text-xs font-bold text-slate-900 truncate">
-                        {q.parameter_title}
-                      </div>
-                      <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-500">
-                        <span>{q.branch_code}</span>
-                        {flagged && (
-                          <span className="text-rose-700 font-bold flex items-center gap-0.5">
-                            <ShieldAlert className="w-3 h-3" /> Flagged
-                          </span>
-                        )}
-                        {q.ro_sla_breached && (
-                          <span className="text-amber-700 font-bold">SLA Breached</span>
-                        )}
+                          {q.lifecycle_status === 'REFERRED_TO_RO' && (
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">
+                              HO REFERRED
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs font-bold text-slate-900 truncate">
+                          {q.parameter_title}
+                        </div>
+                        <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-500">
+                          <span>{q.branch_code}</span>
+                          {flagged && (
+                            <span className="text-rose-700 font-bold flex items-center gap-0.5">
+                              <ShieldAlert className="w-3 h-3" /> Flagged
+                            </span>
+                          )}
+                          {q.ro_sla_breached && (
+                            <span className="text-amber-700 font-bold">SLA Breached</span>
+                          )}
+                        </div>
                       </div>
                     </div>
+                  );
+                })}
+              </div>
+            ) : (() => {
+              const branchMap = new Map<
+                string,
+                { id: string; code: string; name: string; regionCode?: string; items: any[] }
+              >();
+              for (const q of queue) {
+                const bid = q.branch_id || q.branch_code;
+                if (!branchMap.has(bid)) {
+                  branchMap.set(bid, {
+                    id: bid,
+                    code: q.branch_code,
+                    name: q.branch_name,
+                    regionCode: q.region_code,
+                    items: [],
+                  });
+                }
+                branchMap.get(bid)!.items.push(q);
+              }
+              const branches = Array.from(branchMap.values()).sort((a, b) => a.code.localeCompare(b.code));
+              const activeBranch = branches.find((b) => b.id === selectedBranchId) || null;
+
+              const summarize = (items: any[]) => ({
+                total: items.length,
+                flagged: items.filter((i) => (i.latest_evidence || []).some((e: any) => e.has_flags)).length,
+                referred: items.filter((i) => i.lifecycle_status === 'REFERRED_TO_RO').length,
+                sla: items.filter((i) => i.ro_sla_breached).length,
+              });
+
+              // Level 1: Branch Cards
+              if (!activeBranch) {
+                return (
+                  <div className="p-3 space-y-2.5">
+                    <div className="px-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                      {lang === 'hi' ? 'शाखा चुनें' : 'Select Branch'} ({branches.length})
+                    </div>
+                    {branches.map((br) => {
+                      const s = summarize(br.items);
+                      return (
+                        <button
+                          key={br.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedBranchId(br.id);
+                            setSelectedCategory(null);
+                          }}
+                          className="w-full p-3.5 rounded-xl border border-slate-200 bg-white hover:border-blue-400 hover:shadow-sm text-left transition space-y-2 group"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div className="w-8 h-8 rounded-lg bg-teal-50 border border-teal-200 text-teal-700 group-hover:bg-teal-700 group-hover:text-white transition flex items-center justify-center shrink-0">
+                                <Building2 className="w-4 h-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="mono-code text-[10px] font-bold text-teal-700">
+                                  {br.code} {br.regionCode ? `• ${br.regionCode}` : ''}
+                                </div>
+                                <div className="text-xs font-extrabold text-slate-900 truncate">
+                                  {br.name}
+                                </div>
+                              </div>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-extrabold shrink-0">
+                              {s.total}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-1 text-[10px]">
+                            <div className="flex flex-wrap gap-1">
+                              {s.referred > 0 && (
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold">
+                                  {s.referred} HO Ref
+                                </span>
+                              )}
+                              {s.flagged > 0 && (
+                                <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">
+                                  {s.flagged} Flagged
+                                </span>
+                              )}
+                              {s.sla > 0 && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">
+                                  {s.sla} SLA
+                                </span>
+                              )}
+                            </div>
+                            <span className="inline-flex items-center gap-0.5 font-bold text-blue-700">
+                              {lang === 'hi' ? 'खोलें' : 'Open'} <ArrowRight className="w-3 h-3" />
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 );
-              })
-            )}
+              }
+
+              const catMap = new Map<string, any[]>();
+              for (const q of activeBranch.items) {
+                const cat = q.category || 'General';
+                if (!catMap.has(cat)) catMap.set(cat, []);
+                catMap.get(cat)!.push(q);
+              }
+              const categories = Array.from(catMap.entries()).map(([name, items]) => ({ name, items }));
+              const activeCat = categories.find((c) => c.name === selectedCategory) || null;
+
+              const queueBreadcrumb = (
+                <div className="p-2.5 rounded-xl bg-blue-50/80 border border-blue-200 space-y-2">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedBranchId(null);
+                        setSelectedCategory(null);
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-300 font-bold text-slate-800 hover:bg-slate-100"
+                    >
+                      <ArrowLeft className="w-3 h-3" />
+                      {lang === 'hi' ? 'सभी शाखाएं' : 'Branches'}
+                    </button>
+                    <ChevronRight className="w-3 h-3 text-slate-400" />
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCategory(null)}
+                      className={`px-2 py-1 rounded-lg font-bold ${
+                        activeCat
+                          ? 'bg-white border border-teal-200 text-teal-800 hover:bg-teal-50'
+                          : 'bg-teal-700 text-white'
+                      }`}
+                    >
+                      {activeBranch.code}
+                    </button>
+                    {activeCat && (
+                      <>
+                        <ChevronRight className="w-3 h-3 text-slate-400" />
+                        <span className="px-2 py-1 rounded-lg bg-blue-700 text-white font-bold truncate max-w-[140px]">
+                          {activeCat.name}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  {!activeCat && branches.length > 1 && (
+                    <div className="flex flex-wrap gap-1 pt-1 border-t border-blue-200/70">
+                      {branches.map((br) => (
+                        <button
+                          key={br.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedBranchId(br.id);
+                            setSelectedCategory(null);
+                          }}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            br.id === activeBranch.id
+                              ? 'bg-teal-700 text-white'
+                              : 'bg-white border border-blue-200 text-slate-700'
+                          }`}
+                        >
+                          {br.code} ({br.items.length})
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+
+              // Level 2: Category Cards under selected Branch
+              if (!activeCat) {
+                return (
+                  <div className="p-3 space-y-2.5">
+                    {queueBreadcrumb}
+                    {categories.map((cat) => {
+                      const s = summarize(cat.items);
+                      return (
+                        <button
+                          key={cat.name}
+                          type="button"
+                          onClick={() => {
+                            setSelectedCategory(cat.name);
+                            if (cat.items.length > 0 && !cat.items.some((i) => i.id === selectedId)) {
+                              setSelectedId(cat.items[0].id);
+                            }
+                          }}
+                          className="w-full p-3.5 rounded-xl border border-slate-200 bg-white hover:border-blue-400 hover:shadow-sm text-left transition space-y-2 group"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 group-hover:bg-blue-700 group-hover:text-white transition flex items-center justify-center shrink-0">
+                                <FolderOpen className="w-4 h-4" />
+                              </div>
+                              <div className="text-xs font-extrabold text-slate-900 leading-snug">
+                                {cat.name}
+                              </div>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-[10px] font-extrabold shrink-0">
+                              {s.total}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-1 text-[10px]">
+                            <div className="flex flex-wrap gap-1">
+                              {s.referred > 0 && (
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold">
+                                  {s.referred} HO Ref
+                                </span>
+                              )}
+                              {s.flagged > 0 && (
+                                <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">
+                                  {s.flagged} Flagged
+                                </span>
+                              )}
+                            </div>
+                            <span className="inline-flex items-center gap-0.5 font-bold text-blue-700">
+                              {lang === 'hi' ? 'मद देखें' : 'View items'} <ArrowRight className="w-3 h-3" />
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              }
+
+              // Level 3: Pending Item Cards
+              return (
+                <div className="p-3 space-y-2.5">
+                  {queueBreadcrumb}
+                  {activeCat.items.map((q) => {
+                    const flagged = (q.latest_evidence || []).some((e: any) => e.has_flags);
+                    const selfSub = q.latest_version?.submitted_by === user?.id;
+                    const active = q.id === current?.id;
+                    return (
+                      <div
+                        key={q.id}
+                        onClick={() => setSelectedId(q.id)}
+                        className={`p-3.5 rounded-xl border transition cursor-pointer flex items-start gap-2.5 ${
+                          active
+                            ? 'bg-blue-50/90 border-blue-500 shadow-xs'
+                            : 'bg-white border-slate-200 hover:border-blue-300'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${q.record_code} for bulk accept`}
+                          disabled={flagged || selfSub}
+                          checked={checkedIds.includes(q.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => toggleBulk(q.id)}
+                          className="mt-0.5 rounded border-slate-300 disabled:opacity-30"
+                        />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="mono-code text-[11px] font-bold text-blue-800">
+                              {q.record_code}
+                            </span>
+                            {q.lifecycle_status === 'REFERRED_TO_RO' && (
+                              <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">
+                                HO REFERRED
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs font-extrabold text-slate-900 leading-snug">
+                            {q.parameter_title}
+                          </div>
+                          <div className="flex items-center gap-2 flex-wrap text-[10px] text-slate-600">
+                            <span>v{q.latest_version?.version_number || 1}</span>
+                            {flagged && (
+                              <span className="text-rose-700 font-bold flex items-center gap-0.5">
+                                <ShieldAlert className="w-3 h-3" /> Flagged
+                              </span>
+                            )}
+                            {q.ro_sla_breached && (
+                              <span className="text-amber-700 font-bold">SLA Breached</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
         </div>
 

@@ -1,11 +1,40 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { AlertOctagon, Clock, RefreshCw, Send, ShieldAlert } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AlertOctagon,
+  ArrowLeft,
+  ArrowRight,
+  Building2,
+  ChevronRight,
+  Clock,
+  FolderOpen,
+  Landmark,
+  LayoutGrid,
+  List,
+  RefreshCw,
+  Search,
+  Send,
+  ShieldAlert,
+} from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { StatusBadge } from '@/components/StatusBadge';
 import { usePortal } from '@/context/PortalContext';
 import { localizeMessage, t } from '@/lib/i18n';
+
+function computeRegisterStats(items: any[]) {
+  const total = items.length;
+  const notCapCnt = items.filter((i) => i.lifecycle_status === 'NOT_CAPTURED').length;
+  const pendingRoCnt = items.filter((i) =>
+    ['PENDING_RO_CHECK', 'REFERRED_TO_RO'].includes(i.lifecycle_status)
+  ).length;
+  const acceptedCnt = items.filter((i) =>
+    ['ACCEPTED', 'ACCEPTED_WITH_OBSERVATION'].includes(i.lifecycle_status)
+  ).length;
+  const returnedCnt = items.filter((i) => i.lifecycle_status === 'RETURNED_TO_BRANCH').length;
+  const pct = total > 0 ? Math.round((acceptedCnt / total) * 100) : 0;
+  return { total, notCapCnt, pendingRoCnt, acceptedCnt, returnedCnt, pct };
+}
 
 export function HoSupervisionView() {
   const { lang, activeRole } = usePortal();
@@ -31,6 +60,19 @@ export function HoSupervisionView() {
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(true);
 
+  // Bank-wide Register Browser card drill-down state
+  const [browserViewMode, setBrowserViewMode] = useState<'CARDS' | 'TABLE'>('CARDS');
+  const [browserSearch, setBrowserSearch] = useState('');
+  const [browserStatus, setBrowserStatus] = useState('');
+  const [selectedRegionId, setSelectedRegionId] = useState<string | null>(null);
+  const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const browserTopRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollBrowserIntoView = () => {
+    browserTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
@@ -54,6 +96,11 @@ export function HoSupervisionView() {
   useEffect(() => {
     setAlerts({ repeatReturns3x90d: [], roSlaBreaches: [] });
     setRecords([]);
+    setSelectedRegionId(null);
+    setSelectedBranchId(null);
+    setSelectedCategory(null);
+    setBrowserSearch('');
+    setBrowserStatus('');
     loadAll();
   }, [loadAll, activeRole]);
 
@@ -301,51 +348,606 @@ export function HoSupervisionView() {
             </form>
           )}
 
-          {/* Bank-wide Register Browser */}
-          <div className="premium-card overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
-              <h2 className="text-sm font-extrabold text-slate-900">{t(lang, 'bankRegisterBrowserTitle')}</h2>
-              <span className="text-xs text-slate-600">{records.length} {lang === 'hi' ? 'रिकॉर्ड' : 'records shown'}</span>
+          {/* Bank-wide Register Browser (In-Place Card Drill-Down: RO → Branch → Category → Items) */}
+          <div ref={browserTopRef} className="space-y-4 scroll-mt-4">
+            <div className="premium-card p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-900">{t(lang, 'bankRegisterBrowserTitle')}</h2>
+                <p className="text-xs text-slate-600">
+                  {lang === 'hi'
+                    ? 'RO कार्ड → शाखा कार्ड → श्रेणी कार्ड → पैरामीटर आइटम कार्ड चुनें और हस्तक्षेप/सुपरविजन करें।'
+                    : 'Click RO card → Branch card → Category card → Parameter card to supervise.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-[180px]">
+                  <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    aria-label={lang === 'hi' ? 'रिकॉर्ड खोजें' : 'Search records'}
+                    type="text"
+                    value={browserSearch}
+                    onChange={(e) => setBrowserSearch(e.target.value)}
+                    placeholder={lang === 'hi' ? 'कोड / शाखा / पैरामीटर खोजें...' : 'Search code / branch / item...'}
+                    className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs"
+                  />
+                </div>
+                <select
+                  aria-label={lang === 'hi' ? 'स्थिति फ़िल्टर' : 'Filter by status'}
+                  value={browserStatus}
+                  onChange={(e) => setBrowserStatus(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
+                >
+                  <option value="">{lang === 'hi' ? 'सभी स्थितियां' : 'All Statuses'}</option>
+                  <option value="NOT_CAPTURED">Not Captured</option>
+                  <option value="PENDING_RO_CHECK">Pending RO Check</option>
+                  <option value="REFERRED_TO_RO">Referred to RO</option>
+                  <option value="RETURNED_TO_BRANCH">Returned to Branch</option>
+                  <option value="ACCEPTED">Accepted</option>
+                  <option value="ACCEPTED_WITH_OBSERVATION">Accepted w/ Observation</option>
+                  <option value="WITHDRAWN">Withdrawn</option>
+                </select>
+                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setBrowserViewMode('CARDS')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition ${
+                      browserViewMode === 'CARDS'
+                        ? 'bg-white text-blue-800 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                    {lang === 'hi' ? 'कार्ड्स' : 'Cards'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBrowserViewMode('TABLE')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition ${
+                      browserViewMode === 'TABLE'
+                        ? 'bg-white text-blue-800 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <List className="w-3.5 h-3.5" />
+                    {lang === 'hi' ? 'सूची' : 'Table'}
+                  </button>
+                </div>
+                <span className="text-xs font-semibold text-slate-600">
+                  {records.length} {lang === 'hi' ? 'रिकॉर्ड' : 'records'}
+                </span>
+              </div>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-600 bg-slate-50/40">
-                    <th className="py-3 px-4">{t(lang, 'recordCodeBranchCol')}</th>
-                    <th className="py-3 px-4">{t(lang, 'branchCol')}</th>
-                    <th className="py-3 px-4">{t(lang, 'parameterCol')}</th>
-                    <th className="py-3 px-4">{t(lang, 'statusCol')}</th>
-                    <th className="py-3 px-4 text-right">{t(lang, 'actionCol')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {records.slice(0, 40).map((r) => (
-                    <tr key={r.id} className="hover:bg-slate-50">
-                      <td className="py-3 px-4 mono-code font-bold text-blue-800">{r.record_code}</td>
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-900">{r.branch_name}</div>
-                        <div className="text-slate-600">{r.region_name}</div>
-                      </td>
-                      <td className="py-3 px-4 font-medium text-slate-800">{r.parameter_title}</td>
-                      <td className="py-3 px-4">
-                        <StatusBadge status={r.lifecycle_status} lang={lang} />
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        {isSupervisor && (
+
+            {(() => {
+              const q = browserSearch.trim().toLowerCase();
+              const filteredRecords = records.filter((r) => {
+                if (browserStatus && r.lifecycle_status !== browserStatus) return false;
+                if (!q) return true;
+                return [
+                  r.record_code,
+                  r.branch_code,
+                  r.branch_name,
+                  r.branch_name_hi,
+                  r.region_code,
+                  r.region_name,
+                  r.category,
+                  r.parameter_title,
+                  r.parameter_title_hi,
+                ]
+                  .filter(Boolean)
+                  .some((val) => String(val).toLowerCase().includes(q));
+              });
+
+              const renderStatusChips = (stats: ReturnType<typeof computeRegisterStats>) => (
+                <div className="flex flex-wrap gap-1.5">
+                  {stats.returnedCnt > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">
+                      {stats.returnedCnt} Returned
+                    </span>
+                  )}
+                  {stats.pendingRoCnt > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                      {stats.pendingRoCnt} Pending RO
+                    </span>
+                  )}
+                  {stats.acceptedCnt > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                      {stats.acceptedCnt} Accepted
+                    </span>
+                  )}
+                  {stats.notCapCnt > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold">
+                      {stats.notCapCnt} Not Captured
+                    </span>
+                  )}
+                </div>
+              );
+
+              if (browserViewMode === 'TABLE') {
+                const tableRows = filteredRecords.filter((r) => {
+                  if (selectedRegionId && (r.region_id || r.region_code || 'UNKNOWN') !== selectedRegionId) return false;
+                  if (selectedBranchId && r.branch_id !== selectedBranchId) return false;
+                  if (selectedCategory && (r.category || 'General') !== selectedCategory) return false;
+                  return true;
+                });
+                return (
+                  <div className="premium-card overflow-hidden">
+                    <div className="px-5 py-2.5 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between text-xs text-slate-600">
+                      <span>
+                        {tableRows.length} {lang === 'hi' ? 'रिकॉर्ड प्रदर्शित' : 'record(s) displayed'}
+                      </span>
+                      {(selectedRegionId || selectedBranchId || selectedCategory) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedRegionId(null);
+                            setSelectedBranchId(null);
+                            setSelectedCategory(null);
+                          }}
+                          className="font-bold text-blue-700 hover:underline"
+                        >
+                          {lang === 'hi' ? 'सभी दिखाएं' : 'Clear drill-down filter'}
+                        </button>
+                      )}
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-600 bg-slate-50/40">
+                            <th className="py-3 px-4">{t(lang, 'recordCodeBranchCol')}</th>
+                            <th className="py-3 px-4">{t(lang, 'branchCol')}</th>
+                            <th className="py-3 px-4">{t(lang, 'parameterCol')}</th>
+                            <th className="py-3 px-4">{t(lang, 'statusCol')}</th>
+                            <th className="py-3 px-4 text-right">{t(lang, 'actionCol')}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {tableRows.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="py-8 text-center text-slate-600">
+                                {t(lang, 'noRecordsMatchMsg')}
+                              </td>
+                            </tr>
+                          ) : (
+                            tableRows.map((r) => (
+                              <tr key={r.id} className="hover:bg-slate-50">
+                                <td className="py-3 px-4 mono-code font-bold text-blue-800">{r.record_code}</td>
+                                <td className="py-3 px-4">
+                                  <div className="font-semibold text-slate-900">
+                                    {lang === 'hi' && r.branch_name_hi ? r.branch_name_hi : r.branch_name}
+                                  </div>
+                                  <div className="text-slate-600">{r.region_name}</div>
+                                </td>
+                                <td className="py-3 px-4 font-medium text-slate-800">
+                                  {lang === 'hi' && r.parameter_title_hi ? r.parameter_title_hi : r.parameter_title}
+                                </td>
+                                <td className="py-3 px-4">
+                                  <StatusBadge status={r.lifecycle_status} lang={lang} />
+                                </td>
+                                <td className="py-3 px-4 text-right">
+                                  {isSupervisor && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setTargetRec(r)}
+                                      className="px-3 py-1 rounded-lg border border-slate-200 hover:bg-blue-50 text-blue-700 font-bold"
+                                    >
+                                      {t(lang, 'superviseBtn')}
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              }
+
+              if (filteredRecords.length === 0) {
+                return (
+                  <div className="premium-card p-10 text-center text-sm text-slate-600">
+                    {t(lang, 'noRecordsMatchMsg')}
+                  </div>
+                );
+              }
+
+              const roMap = new Map<
+                string,
+                { id: string; code: string; name: string; branchIds: Set<string>; items: any[] }
+              >();
+              for (const rec of filteredRecords) {
+                const rid = rec.region_id || rec.region_code || 'UNKNOWN';
+                if (!roMap.has(rid)) {
+                  roMap.set(rid, {
+                    id: rid,
+                    code: rec.region_code || 'RO',
+                    name: rec.region_name || rec.region_code || 'Regional Office',
+                    branchIds: new Set<string>(),
+                    items: [],
+                  });
+                }
+                const g = roMap.get(rid)!;
+                g.branchIds.add(rec.branch_id);
+                g.items.push(rec);
+              }
+              const roGroups = Array.from(roMap.values()).sort((a, b) => a.code.localeCompare(b.code));
+              const activeRoGroup = roGroups.find((g) => g.id === selectedRegionId) || null;
+
+              const selectRegion = (rid: string | null) => {
+                setSelectedRegionId(rid);
+                setSelectedBranchId(null);
+                setSelectedCategory(null);
+                scrollBrowserIntoView();
+              };
+              const selectBranch = (bid: string | null) => {
+                setSelectedBranchId(bid);
+                setSelectedCategory(null);
+                scrollBrowserIntoView();
+              };
+              const selectCategory = (cat: string | null) => {
+                setSelectedCategory(cat);
+                scrollBrowserIntoView();
+              };
+
+              // Level 1: RO Cards
+              if (!activeRoGroup) {
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {roGroups.map((ro) => {
+                      const stats = computeRegisterStats(ro.items);
+                      return (
+                        <button
+                          key={ro.id}
+                          type="button"
+                          onClick={() => selectRegion(ro.id)}
+                          className="premium-card p-5 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 hover:border-blue-400 hover:shadow-md bg-white group"
+                        >
+                          <div className="space-y-3">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 group-hover:bg-indigo-700 group-hover:text-white transition flex items-center justify-center shrink-0">
+                                <Landmark className="w-5 h-5" />
+                              </div>
+                              <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-[11px] font-extrabold">
+                                {ro.branchIds.size} {ro.branchIds.size === 1 ? 'Branch' : 'Branches'}
+                              </span>
+                            </div>
+                            <div>
+                              <div className="mono-code text-[11px] font-bold text-indigo-700">{ro.code}</div>
+                              <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-blue-800 transition leading-snug mt-0.5">
+                                {ro.name}
+                              </h3>
+                              <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                                <div className="h-full bg-emerald-600 transition-all" style={{ width: `${stats.pct}%` }} />
+                              </div>
+                            </div>
+                            {renderStatusChips(stats)}
+                          </div>
+                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-blue-700">
+                            <span>
+                              {lang === 'hi' ? 'शाखाएं देखें' : `View ${ro.branchIds.size} branch(es)`} ({stats.total})
+                            </span>
+                            <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              }
+
+              const roRecords = filteredRecords.filter(
+                (r) => (r.region_id || r.region_code || 'UNKNOWN') === activeRoGroup.id
+              );
+              const branchMap = new Map<
+                string,
+                { id: string; code: string; name: string; nameHi?: string; items: any[] }
+              >();
+              for (const rec of roRecords) {
+                if (!branchMap.has(rec.branch_id)) {
+                  branchMap.set(rec.branch_id, {
+                    id: rec.branch_id,
+                    code: rec.branch_code,
+                    name: rec.branch_name,
+                    nameHi: rec.branch_name_hi,
+                    items: [],
+                  });
+                }
+                branchMap.get(rec.branch_id)!.items.push(rec);
+              }
+              const branchGroups = Array.from(branchMap.values()).sort((a, b) => a.code.localeCompare(b.code));
+              const activeBranchGroup = branchGroups.find((b) => b.id === selectedBranchId) || null;
+
+              // Level 2: Branch Cards under selected RO
+              if (!activeBranchGroup) {
+                return (
+                  <div className="space-y-4">
+                    <div className="premium-card p-4 bg-indigo-50/70 border-indigo-200 space-y-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => selectRegion(null)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-extrabold text-slate-800 shadow-2xs"
+                        >
+                          <ArrowLeft className="w-3.5 h-3.5" />
+                          {lang === 'hi' ? 'सभी RO' : 'All ROs'}
+                        </button>
+                        <ChevronRight className="w-4 h-4 text-slate-400" />
+                        <span className="px-2.5 py-1 rounded-lg bg-indigo-700 text-white text-xs font-extrabold">
+                          {activeRoGroup.code} • {activeRoGroup.name}
+                        </span>
+                        <span className="text-xs font-bold text-slate-700">
+                          {lang === 'hi' ? `शाखा चुनें (${branchGroups.length})` : `Select Branch (${branchGroups.length})`}
+                        </span>
+                      </div>
+                      {roGroups.length > 1 && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-indigo-200/70">
+                          {roGroups.map((ro) => (
+                            <button
+                              key={ro.id}
+                              type="button"
+                              onClick={() => selectRegion(ro.id)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                                ro.id === activeRoGroup.id
+                                  ? 'bg-indigo-700 text-white'
+                                  : 'bg-white/90 text-slate-700 border border-indigo-200 hover:bg-indigo-100/60'
+                              }`}
+                            >
+                              {ro.code} ({ro.branchIds.size})
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {branchGroups.map((br) => {
+                        const stats = computeRegisterStats(br.items);
+                        return (
                           <button
+                            key={br.id}
                             type="button"
-                            onClick={() => setTargetRec(r)}
-                            className="px-3 py-1 rounded-lg border border-slate-200 hover:bg-blue-50 text-blue-700 font-bold"
+                            onClick={() => selectBranch(br.id)}
+                            className="premium-card p-5 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 hover:border-blue-400 hover:shadow-md bg-white group"
                           >
-                            {t(lang, 'superviseBtn')}
+                            <div className="space-y-3">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 group-hover:bg-teal-700 group-hover:text-white transition flex items-center justify-center shrink-0">
+                                  <Building2 className="w-5 h-5" />
+                                </div>
+                                <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-[11px] font-extrabold">
+                                  {stats.total} {lang === 'hi' ? 'मद' : 'Items'}
+                                </span>
+                              </div>
+                              <div>
+                                <div className="mono-code text-[11px] font-bold text-teal-700">
+                                  {br.code} • {activeRoGroup.code}
+                                </div>
+                                <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-blue-800 transition leading-snug mt-0.5">
+                                  {lang === 'hi' && br.nameHi ? br.nameHi : br.name}
+                                </h3>
+                                <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                                  <div className="h-full bg-emerald-600 transition-all" style={{ width: `${stats.pct}%` }} />
+                                </div>
+                              </div>
+                              {renderStatusChips(stats)}
+                            </div>
+                            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-blue-700">
+                              <span>{lang === 'hi' ? 'श्रेणियां खोलें' : 'Open branch categories'}</span>
+                              <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                            </div>
                           </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              }
+
+              const branchRecords = roRecords.filter((r) => r.branch_id === activeBranchGroup.id);
+              const catMap = new Map<string, { name: string; nameHi?: string; items: any[] }>();
+              for (const rec of branchRecords) {
+                const cat = rec.category || 'General';
+                if (!catMap.has(cat)) {
+                  catMap.set(cat, { name: cat, nameHi: rec.category_hi, items: [] });
+                }
+                catMap.get(cat)!.items.push(rec);
+              }
+              const catGroups = Array.from(catMap.values());
+              const activeCatGroup = catGroups.find((c) => c.name === selectedCategory) || null;
+
+              const breadcrumb = (
+                <div className="premium-card p-4 bg-blue-50/80 border-blue-200 space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => selectRegion(null)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-extrabold text-slate-800 shadow-2xs"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      {lang === 'hi' ? 'सभी RO' : 'All ROs'}
+                    </button>
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                    <button
+                      type="button"
+                      onClick={() => selectBranch(null)}
+                      className="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-bold"
+                    >
+                      {activeRoGroup.code} • {activeRoGroup.name}
+                    </button>
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                    <button
+                      type="button"
+                      onClick={() => selectCategory(null)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-extrabold ${
+                        activeCatGroup
+                          ? 'bg-white hover:bg-teal-50 border border-teal-200 text-teal-800'
+                          : 'bg-teal-700 text-white'
+                      }`}
+                    >
+                      {activeBranchGroup.code} •{' '}
+                      {lang === 'hi' && activeBranchGroup.nameHi ? activeBranchGroup.nameHi : activeBranchGroup.name}
+                    </button>
+                    {activeCatGroup && (
+                      <>
+                        <ChevronRight className="w-4 h-4 text-slate-400" />
+                        <span className="px-2.5 py-1 rounded-lg bg-blue-700 text-white text-xs font-extrabold">
+                          {lang === 'hi' && activeCatGroup.nameHi ? activeCatGroup.nameHi : activeCatGroup.name}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  {!activeCatGroup && branchGroups.length > 1 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-blue-200/70">
+                      {branchGroups.map((br) => (
+                        <button
+                          key={br.id}
+                          type="button"
+                          onClick={() => selectBranch(br.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                            br.id === activeBranchGroup.id
+                              ? 'bg-teal-700 text-white'
+                              : 'bg-white/90 text-slate-700 border border-blue-200 hover:bg-blue-100/60'
+                          }`}
+                        >
+                          {br.code} — {lang === 'hi' && br.nameHi ? br.nameHi : br.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {activeCatGroup && catGroups.length > 1 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-blue-200/70">
+                      {catGroups.map((c) => (
+                        <button
+                          key={c.name}
+                          type="button"
+                          onClick={() => selectCategory(c.name)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                            c.name === activeCatGroup.name
+                              ? 'bg-blue-700 text-white'
+                              : 'bg-white/90 text-slate-700 border border-blue-200 hover:bg-blue-100/60'
+                          }`}
+                        >
+                          {lang === 'hi' && c.nameHi ? c.nameHi : c.name} ({c.items.length})
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+
+              // Level 3: Category Cards
+              if (!activeCatGroup) {
+                return (
+                  <div className="space-y-4">
+                    {breadcrumb}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {catGroups.map((grp) => {
+                        const stats = computeRegisterStats(grp.items);
+                        return (
+                          <button
+                            key={grp.name}
+                            type="button"
+                            onClick={() => selectCategory(grp.name)}
+                            className="premium-card p-5 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 hover:border-blue-400 hover:shadow-md bg-white group"
+                          >
+                            <div className="space-y-3">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 group-hover:bg-blue-700 group-hover:text-white transition flex items-center justify-center shrink-0">
+                                  <FolderOpen className="w-5 h-5" />
+                                </div>
+                                <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-[11px] font-extrabold">
+                                  {stats.total} {lang === 'hi' ? 'मद' : stats.total === 1 ? 'Item' : 'Items'}
+                                </span>
+                              </div>
+                              <div>
+                                <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-blue-800 transition leading-snug">
+                                  {lang === 'hi' && grp.nameHi ? grp.nameHi : grp.name}
+                                </h3>
+                                <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                                  <div className="h-full bg-emerald-600 transition-all" style={{ width: `${stats.pct}%` }} />
+                                </div>
+                              </div>
+                              {renderStatusChips(stats)}
+                            </div>
+                            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-blue-700">
+                              <span>{lang === 'hi' ? 'पैरामीटर कार्ड खोलें' : 'Open category cards'}</span>
+                              <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              }
+
+              // Level 4: Parameter Item Cards
+              return (
+                <div className="space-y-4">
+                  {breadcrumb}
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                    {activeCatGroup.items.map((r) => (
+                      <div
+                        key={r.id}
+                        className="premium-card p-5 bg-white hover:border-blue-400 hover:shadow-md transition-all flex flex-col justify-between gap-3.5"
+                      >
+                        <div className="space-y-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="mono-code text-xs font-bold text-blue-800">{r.record_code}</span>
+                            <StatusBadge status={r.lifecycle_status} lang={lang} />
+                          </div>
+                          <h4 className="text-sm font-extrabold text-slate-900 leading-snug">
+                            {lang === 'hi' && r.parameter_title_hi ? r.parameter_title_hi : r.parameter_title}
+                          </h4>
+                          <div className="flex items-center gap-1.5 text-xs text-slate-600">
+                            <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span className="truncate">
+                              {r.branch_code} • {lang === 'hi' && r.branch_name_hi ? r.branch_name_hi : r.branch_name}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span className="mono-code px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
+                              v{r.latest_version_number || 0} ({r.latest_response_type || '—'})
+                            </span>
+                            {r.is_critical && (
+                              <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold text-[10px]">
+                                CRITICAL
+                              </span>
+                            )}
+                            {r.ro_sla_breached && (
+                              <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-900 font-bold text-[10px]">
+                                {t(lang, 'slaBreached')}
+                              </span>
+                            )}
+                            {r.return_count_90d >= 3 && (
+                              <span className="px-2 py-0.5 rounded bg-rose-700 text-white font-bold text-[10px]">
+                                {r.return_count_90d}x Returns (90d)
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                          <span className="text-slate-500 font-medium">{activeRoGroup.code}</span>
+                          {isSupervisor ? (
+                            <button
+                              type="button"
+                              onClick={() => setTargetRec(r)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-700 hover:text-white border border-blue-200 text-blue-800 font-bold transition"
+                            >
+                              {t(lang, 'superviseBtn')} <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          ) : (
+                            <span className="font-semibold text-slate-600">{lang === 'hi' ? 'केवल पढ़ें' : 'Read-only'}</span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Single Record Supervision Modal */}
