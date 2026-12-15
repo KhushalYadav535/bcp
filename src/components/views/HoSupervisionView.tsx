@@ -43,6 +43,10 @@ export function HoSupervisionView() {
     roSlaBreaches: [],
   });
   const [records, setRecords] = useState<any[]>([]);
+  const [totalRecordsCount, setTotalRecordsCount] = useState<number>(0);
+  const [pageInfo, setPageInfo] = useState<{ limit: number; hasMore: boolean } | null>(null);
+  const [hierRegions, setHierRegions] = useState<any[]>([]);
+  const [hierBranches, setHierBranches] = useState<any[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
   const [regions, setRegions] = useState<any[]>([]);
   const [parameters, setParameters] = useState<any[]>([]);
@@ -73,34 +77,64 @@ export function HoSupervisionView() {
     browserTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const loadBrowserData = useCallback(async () => {
+    if (browserViewMode === 'CARDS' && !selectedBranchId) {
+      const params = new URLSearchParams();
+      if (selectedRegionId) params.set('regionId', selectedRegionId);
+      if (browserStatus) params.set('status', browserStatus);
+      if (browserSearch) params.set('search', browserSearch);
+      const hRes = await apiFetch<any>(`/api/registers/hierarchy?${params.toString()}`);
+      setHierRegions(hRes.regions || []);
+      setHierBranches(hRes.branches || []);
+      setTotalRecordsCount(hRes.summary?.total ?? 0);
+      setRecords([]);
+      setPageInfo(null);
+      return;
+    }
+
+    const params = new URLSearchParams();
+    if (selectedBranchId) params.set('branchId', selectedBranchId);
+    else if (selectedRegionId) params.set('regionId', selectedRegionId);
+    if (browserStatus) params.set('status', browserStatus);
+    if (browserSearch) params.set('search', browserSearch);
+    const reg = await apiFetch<any>(`/api/registers?${params.toString()}`);
+    setRecords(reg.records || []);
+    setTotalRecordsCount(reg.summary?.total ?? (reg.records || []).length);
+    setPageInfo(reg.pageInfo || null);
+  }, [browserSearch, browserStatus, browserViewMode, selectedBranchId, selectedRegionId]);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [al, reg, br, rg, pm] = await Promise.all([
+      const [al, br, rg, pm] = await Promise.all([
         apiFetch<any>('/api/review/ho/alerts'),
-        apiFetch<any>('/api/registers'),
         apiFetch<any>('/api/admin/branches'),
         apiFetch<any>('/api/admin/regions'),
         apiFetch<any>('/api/parameters'),
       ]);
       setAlerts(al);
-      setRecords(reg.records || []);
       setBranches(br.branches || []);
       setRegions(rg.regions || []);
       setParameters(pm.parameters || []);
+      await loadBrowserData();
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadBrowserData]);
 
   useEffect(() => {
     setAlerts({ repeatReturns3x90d: [], roSlaBreaches: [] });
     setRecords([]);
+    setHierRegions([]);
+    setHierBranches([]);
     setSelectedRegionId(null);
     setSelectedBranchId(null);
     setSelectedCategory(null);
     setBrowserSearch('');
     setBrowserStatus('');
+  }, [activeRole]);
+
+  useEffect(() => {
     loadAll();
   }, [loadAll, activeRole]);
 
@@ -170,7 +204,7 @@ export function HoSupervisionView() {
         </div>
       )}
 
-      {loading && records.length === 0 ? (
+      {loading && hierRegions.length === 0 && records.length === 0 ? (
         <div className="premium-card p-8 text-center text-xs font-semibold text-slate-700">
           {t(lang, 'loadingData')}
         </div>
@@ -413,32 +447,18 @@ export function HoSupervisionView() {
                   </button>
                 </div>
                 <span className="text-xs font-semibold text-slate-600">
-                  {records.length} {lang === 'hi' ? 'रिकॉर्ड' : 'records'}
+                  {totalRecordsCount} {lang === 'hi' ? 'रिकॉर्ड' : 'records'}
                 </span>
               </div>
             </div>
 
             {(() => {
-              const q = browserSearch.trim().toLowerCase();
-              const filteredRecords = records.filter((r) => {
-                if (browserStatus && r.lifecycle_status !== browserStatus) return false;
-                if (!q) return true;
-                return [
-                  r.record_code,
-                  r.branch_code,
-                  r.branch_name,
-                  r.branch_name_hi,
-                  r.region_code,
-                  r.region_name,
-                  r.category,
-                  r.parameter_title,
-                  r.parameter_title_hi,
-                ]
-                  .filter(Boolean)
-                  .some((val) => String(val).toLowerCase().includes(q));
-              });
-
-              const renderStatusChips = (stats: ReturnType<typeof computeRegisterStats>) => (
+              const renderStatusChips = (stats: {
+                notCapCnt: number;
+                pendingRoCnt: number;
+                acceptedCnt: number;
+                returnedCnt: number;
+              }) => (
                 <div className="flex flex-wrap gap-1.5">
                   {stats.returnedCnt > 0 && (
                     <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">
@@ -464,17 +484,17 @@ export function HoSupervisionView() {
               );
 
               if (browserViewMode === 'TABLE') {
-                const tableRows = filteredRecords.filter((r) => {
-                  if (selectedRegionId && (r.region_id || r.region_code || 'UNKNOWN') !== selectedRegionId) return false;
-                  if (selectedBranchId && r.branch_id !== selectedBranchId) return false;
-                  if (selectedCategory && (r.category || 'General') !== selectedCategory) return false;
-                  return true;
-                });
+                const tableRows = selectedCategory
+                  ? records.filter((r) => (r.category || 'General') === selectedCategory)
+                  : records;
                 return (
                   <div className="premium-card overflow-hidden">
-                    <div className="px-5 py-2.5 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between text-xs text-slate-600">
+                    <div className="px-5 py-2.5 border-b border-slate-200 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                       <span>
                         {tableRows.length} {lang === 'hi' ? 'रिकॉर्ड प्रदर्शित' : 'record(s) displayed'}
+                        {pageInfo?.hasMore
+                          ? ` (${lang === 'hi' ? 'कुल' : 'of'} ${totalRecordsCount} — ${lang === 'hi' ? 'RO/शाखा या खोज फ़िल्टर उपयोग करें' : 'filter by RO/Branch or search to narrow down'})`
+                          : ''}
                       </span>
                       {(selectedRegionId || selectedBranchId || selectedCategory) && (
                         <button
@@ -484,9 +504,9 @@ export function HoSupervisionView() {
                             setSelectedBranchId(null);
                             setSelectedCategory(null);
                           }}
-                          className="font-bold text-blue-700 hover:underline"
+                          className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 font-bold text-blue-800 hover:bg-blue-100"
                         >
-                          {lang === 'hi' ? 'सभी दिखाएं' : 'Clear drill-down filter'}
+                          {lang === 'hi' ? 'फ़िल्टर हटाएं (सभी दिखाएं)' : 'Clear drill-down filter'}
                         </button>
                       )}
                     </div>
@@ -545,36 +565,7 @@ export function HoSupervisionView() {
                 );
               }
 
-              if (filteredRecords.length === 0) {
-                return (
-                  <div className="premium-card p-10 text-center text-sm text-slate-600">
-                    {t(lang, 'noRecordsMatchMsg')}
-                  </div>
-                );
-              }
-
-              const roMap = new Map<
-                string,
-                { id: string; code: string; name: string; branchIds: Set<string>; items: any[] }
-              >();
-              for (const rec of filteredRecords) {
-                const rid = rec.region_id || rec.region_code || 'UNKNOWN';
-                if (!roMap.has(rid)) {
-                  roMap.set(rid, {
-                    id: rid,
-                    code: rec.region_code || 'RO',
-                    name: rec.region_name || rec.region_code || 'Regional Office',
-                    branchIds: new Set<string>(),
-                    items: [],
-                  });
-                }
-                const g = roMap.get(rid)!;
-                g.branchIds.add(rec.branch_id);
-                g.items.push(rec);
-              }
-              const roGroups = Array.from(roMap.values()).sort((a, b) => a.code.localeCompare(b.code));
-              const activeRoGroup = roGroups.find((g) => g.id === selectedRegionId) || null;
-
+              const activeRoGroup = hierRegions.find((g) => g.id === selectedRegionId) || null;
               const selectRegion = (rid: string | null) => {
                 setSelectedRegionId(rid);
                 setSelectedBranchId(null);
@@ -591,12 +582,25 @@ export function HoSupervisionView() {
                 scrollBrowserIntoView();
               };
 
-              // Level 1: RO Cards
-              if (!activeRoGroup) {
+              // Level 1: Server-aggregated RO Cards (all 21 MPGB ROs)
+              if (!activeRoGroup && !selectedBranchId) {
+                const q = browserSearch.trim().toLowerCase();
+                const visibleRos = q
+                  ? hierRegions.filter((ro) =>
+                      `${ro.code} ${ro.name} ${ro.name_hi || ''}`.toLowerCase().includes(q)
+                    )
+                  : hierRegions;
+                if (visibleRos.length === 0) {
+                  return (
+                    <div className="premium-card p-10 text-center text-sm text-slate-600">
+                      {t(lang, 'noRecordsMatchMsg')}
+                    </div>
+                  );
+                }
                 return (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {roGroups.map((ro) => {
-                      const stats = computeRegisterStats(ro.items);
+                    {visibleRos.map((ro) => {
+                      const pct = ro.total > 0 ? Math.round((ro.acceptedCnt / ro.total) * 100) : 0;
                       return (
                         <button
                           key={ro.id}
@@ -610,23 +614,23 @@ export function HoSupervisionView() {
                                 <Landmark className="w-5 h-5" />
                               </div>
                               <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-[11px] font-extrabold">
-                                {ro.branchIds.size} {ro.branchIds.size === 1 ? 'Branch' : 'Branches'}
+                                {ro.branchCount} {ro.branchCount === 1 ? 'Branch' : 'Branches'}
                               </span>
                             </div>
                             <div>
                               <div className="mono-code text-[11px] font-bold text-indigo-700">{ro.code}</div>
                               <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-blue-800 transition leading-snug mt-0.5">
-                                {ro.name}
+                                {lang === 'hi' && ro.name_hi ? ro.name_hi : ro.name}
                               </h3>
                               <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                                <div className="h-full bg-emerald-600 transition-all" style={{ width: `${stats.pct}%` }} />
+                                <div className="h-full bg-emerald-600 transition-all" style={{ width: `${pct}%` }} />
                               </div>
                             </div>
-                            {renderStatusChips(stats)}
+                            {renderStatusChips(ro)}
                           </div>
                           <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-blue-700">
                             <span>
-                              {lang === 'hi' ? 'शाखाएं देखें' : `View ${ro.branchIds.size} branch(es)`} ({stats.total})
+                              {lang === 'hi' ? 'शाखाएं देखें' : `View ${ro.branchCount} branch(es)`} ({ro.total})
                             </span>
                             <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                           </div>
@@ -637,30 +641,8 @@ export function HoSupervisionView() {
                 );
               }
 
-              const roRecords = filteredRecords.filter(
-                (r) => (r.region_id || r.region_code || 'UNKNOWN') === activeRoGroup.id
-              );
-              const branchMap = new Map<
-                string,
-                { id: string; code: string; name: string; nameHi?: string; items: any[] }
-              >();
-              for (const rec of roRecords) {
-                if (!branchMap.has(rec.branch_id)) {
-                  branchMap.set(rec.branch_id, {
-                    id: rec.branch_id,
-                    code: rec.branch_code,
-                    name: rec.branch_name,
-                    nameHi: rec.branch_name_hi,
-                    items: [],
-                  });
-                }
-                branchMap.get(rec.branch_id)!.items.push(rec);
-              }
-              const branchGroups = Array.from(branchMap.values()).sort((a, b) => a.code.localeCompare(b.code));
-              const activeBranchGroup = branchGroups.find((b) => b.id === selectedBranchId) || null;
-
-              // Level 2: Branch Cards under selected RO
-              if (!activeBranchGroup) {
+              // Level 2: Server-aggregated Branch Cards under selected RO
+              if (!selectedBranchId) {
                 return (
                   <div className="space-y-4">
                     <div className="premium-card p-4 bg-indigo-50/70 border-indigo-200 space-y-3">
@@ -675,79 +657,100 @@ export function HoSupervisionView() {
                         </button>
                         <ChevronRight className="w-4 h-4 text-slate-400" />
                         <span className="px-2.5 py-1 rounded-lg bg-indigo-700 text-white text-xs font-extrabold">
-                          {activeRoGroup.code} • {activeRoGroup.name}
+                          {activeRoGroup?.code} • {activeRoGroup?.name}
                         </span>
                         <span className="text-xs font-bold text-slate-700">
-                          {lang === 'hi' ? `शाखा चुनें (${branchGroups.length})` : `Select Branch (${branchGroups.length})`}
+                          {lang === 'hi' ? `शाखा चुनें (${hierBranches.length})` : `Select Branch (${hierBranches.length})`}
                         </span>
                       </div>
-                      {roGroups.length > 1 && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-indigo-200/70">
-                          {roGroups.map((ro) => (
+                      {hierRegions.length > 1 && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-indigo-200/70 max-h-24 overflow-y-auto">
+                          {hierRegions.map((ro) => (
                             <button
                               key={ro.id}
                               type="button"
                               onClick={() => selectRegion(ro.id)}
                               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-                                ro.id === activeRoGroup.id
+                                ro.id === activeRoGroup?.id
                                   ? 'bg-indigo-700 text-white'
                                   : 'bg-white/90 text-slate-700 border border-indigo-200 hover:bg-indigo-100/60'
                               }`}
                             >
-                              {ro.code} ({ro.branchIds.size})
+                              {ro.code.replace(/^RO-/, '')} ({ro.branchCount})
                             </button>
                           ))}
                         </div>
                       )}
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {branchGroups.map((br) => {
-                        const stats = computeRegisterStats(br.items);
-                        return (
-                          <button
-                            key={br.id}
-                            type="button"
-                            onClick={() => selectBranch(br.id)}
-                            className="premium-card p-5 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 hover:border-blue-400 hover:shadow-md bg-white group"
-                          >
-                            <div className="space-y-3">
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 group-hover:bg-teal-700 group-hover:text-white transition flex items-center justify-center shrink-0">
-                                  <Building2 className="w-5 h-5" />
+                    {loading && hierBranches.length === 0 ? (
+                      <div className="premium-card p-10 text-center text-xs font-semibold text-slate-700">
+                        {t(lang, 'loadingData')}
+                      </div>
+                    ) : hierBranches.length === 0 ? (
+                      <div className="premium-card p-10 text-center text-sm text-slate-600">
+                        {t(lang, 'noRecordsMatchMsg')}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {hierBranches.map((br) => {
+                          const pct = br.total > 0 ? Math.round((br.acceptedCnt / br.total) * 100) : 0;
+                          return (
+                            <button
+                              key={br.id}
+                              type="button"
+                              onClick={() => selectBranch(br.id)}
+                              className="premium-card p-5 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 hover:border-blue-400 hover:shadow-md bg-white group"
+                            >
+                              <div className="space-y-3">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 group-hover:bg-teal-700 group-hover:text-white transition flex items-center justify-center shrink-0">
+                                    <Building2 className="w-5 h-5" />
+                                  </div>
+                                  <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-[11px] font-extrabold">
+                                    {br.total} {lang === 'hi' ? 'मद' : 'Items'}
+                                  </span>
                                 </div>
-                                <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-[11px] font-extrabold">
-                                  {stats.total} {lang === 'hi' ? 'मद' : 'Items'}
-                                </span>
+                                <div>
+                                  <div className="mono-code text-[11px] font-bold text-teal-700">
+                                    {br.code} {br.ifsc ? `• ${br.ifsc}` : activeRoGroup ? `• ${activeRoGroup.code}` : ''}
+                                  </div>
+                                  <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-blue-800 transition leading-snug mt-0.5">
+                                    {lang === 'hi' && br.name_hi ? br.name_hi : br.name}
+                                  </h3>
+                                  {br.city && (
+                                    <div className="text-[11px] text-slate-500 mt-0.5">{br.city}</div>
+                                  )}
+                                  <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                                    <div className="h-full bg-emerald-600 transition-all" style={{ width: `${pct}%` }} />
+                                  </div>
+                                </div>
+                                {renderStatusChips(br)}
                               </div>
-                              <div>
-                                <div className="mono-code text-[11px] font-bold text-teal-700">
-                                  {br.code} • {activeRoGroup.code}
-                                </div>
-                                <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-blue-800 transition leading-snug mt-0.5">
-                                  {lang === 'hi' && br.nameHi ? br.nameHi : br.name}
-                                </h3>
-                                <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                                  <div className="h-full bg-emerald-600 transition-all" style={{ width: `${stats.pct}%` }} />
-                                </div>
+                              <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-blue-700">
+                                <span>{lang === 'hi' ? 'श्रेणियां खोलें' : 'Open branch categories'}</span>
+                                <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                               </div>
-                              {renderStatusChips(stats)}
-                            </div>
-                            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-blue-700">
-                              <span>{lang === 'hi' ? 'श्रेणियां खोलें' : 'Open branch categories'}</span>
-                              <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 );
               }
 
-              const branchRecords = roRecords.filter((r) => r.branch_id === activeBranchGroup.id);
+              // Level 3 & 4: Branch records loaded (~40 items)
+              const activeBranchGroup =
+                hierBranches.find((b) => b.id === selectedBranchId) || {
+                  id: selectedBranchId,
+                  code: records[0]?.branch_code || '',
+                  name: records[0]?.branch_name || '',
+                  name_hi: records[0]?.branch_name_hi || '',
+                };
+
               const catMap = new Map<string, { name: string; nameHi?: string; items: any[] }>();
-              for (const rec of branchRecords) {
+              for (const rec of records) {
                 const cat = rec.category || 'General';
                 if (!catMap.has(cat)) {
                   catMap.set(cat, { name: cat, nameHi: rec.category_hi, items: [] });
@@ -768,14 +771,18 @@ export function HoSupervisionView() {
                       <ArrowLeft className="w-3.5 h-3.5" />
                       {lang === 'hi' ? 'सभी RO' : 'All ROs'}
                     </button>
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
-                    <button
-                      type="button"
-                      onClick={() => selectBranch(null)}
-                      className="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-bold"
-                    >
-                      {activeRoGroup.code} • {activeRoGroup.name}
-                    </button>
+                    {activeRoGroup && (
+                      <>
+                        <ChevronRight className="w-4 h-4 text-slate-400" />
+                        <button
+                          type="button"
+                          onClick={() => selectBranch(null)}
+                          className="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-bold"
+                        >
+                          {activeRoGroup.code} • {activeRoGroup.name}
+                        </button>
+                      </>
+                    )}
                     <ChevronRight className="w-4 h-4 text-slate-400" />
                     <button
                       type="button"
@@ -787,7 +794,7 @@ export function HoSupervisionView() {
                       }`}
                     >
                       {activeBranchGroup.code} •{' '}
-                      {lang === 'hi' && activeBranchGroup.nameHi ? activeBranchGroup.nameHi : activeBranchGroup.name}
+                      {lang === 'hi' && activeBranchGroup.name_hi ? activeBranchGroup.name_hi : activeBranchGroup.name}
                     </button>
                     {activeCatGroup && (
                       <>
@@ -798,24 +805,6 @@ export function HoSupervisionView() {
                       </>
                     )}
                   </div>
-                  {!activeCatGroup && branchGroups.length > 1 && (
-                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-blue-200/70">
-                      {branchGroups.map((br) => (
-                        <button
-                          key={br.id}
-                          type="button"
-                          onClick={() => selectBranch(br.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-                            br.id === activeBranchGroup.id
-                              ? 'bg-teal-700 text-white'
-                              : 'bg-white/90 text-slate-700 border border-blue-200 hover:bg-blue-100/60'
-                          }`}
-                        >
-                          {br.code} — {lang === 'hi' && br.nameHi ? br.nameHi : br.name}
-                        </button>
-                      ))}
-                    </div>
-                  )}
                   {activeCatGroup && catGroups.length > 1 && (
                     <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-blue-200/70">
                       {catGroups.map((c) => (

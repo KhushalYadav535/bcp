@@ -45,6 +45,10 @@ export function RegisterView() {
     usePortal();
   const [records, setRecords] = useState<any[]>([]);
   const [summary, setSummary] = useState<any>(null);
+  const [pageInfo, setPageInfo] = useState<{ limit: number; hasMore: boolean } | null>(null);
+  const [hierRegions, setHierRegions] = useState<any[]>([]);
+  const [hierBranches, setHierBranches] = useState<any[]>([]);
+  const [hierCategories, setHierCategories] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [actorFilter, setActorFilter] = useState('');
@@ -56,6 +60,16 @@ export function RegisterView() {
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [statementLoading, setStatementLoading] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  const isHoRole = [
+    'HO_SUPERVISOR',
+    'HO_APPROVER',
+    'HO_VIEWER',
+    'SYSTEM_ADMIN',
+    'SUPER_ADMIN',
+  ].includes(activeRole);
+  const isRoOrAuditor = ['RO_CHECKER', 'AUDITOR'].includes(activeRole);
+  const useHierarchyMode = isHoRole || isRoOrAuditor;
 
   const loadRegister = useCallback(async () => {
     const cacheKey = `register:${activeRole}`;
@@ -70,38 +84,73 @@ export function RegisterView() {
         return;
       }
 
+      if (useHierarchyMode && viewMode === 'CARDS' && !selectedBranchId) {
+        const params = new URLSearchParams();
+        if (selectedRegionId) params.set('regionId', selectedRegionId);
+        if (statusFilter) params.set('status', statusFilter);
+        if (actorFilter) params.set('actor', actorFilter);
+        if (categoryFilter) params.set('category', categoryFilter);
+        if (search) params.set('search', search);
+        const hRes = await apiFetch<any>(`/api/registers/hierarchy?${params.toString()}`);
+        setHierRegions(hRes.regions || []);
+        setHierBranches(hRes.branches || []);
+        setHierCategories(hRes.categories || []);
+        setSummary(hRes.summary || null);
+        setRecords([]);
+        setPageInfo(null);
+        return;
+      }
+
       const params = new URLSearchParams();
+      if (selectedBranchId) params.set('branchId', selectedBranchId);
+      else if (selectedRegionId) params.set('regionId', selectedRegionId);
       if (statusFilter) params.set('status', statusFilter);
       if (actorFilter) params.set('actor', actorFilter);
+      if (categoryFilter) params.set('category', categoryFilter);
       if (search) params.set('search', search);
 
       const res = await apiFetch<any>(`/api/registers?${params.toString()}`);
       setRecords(res.records || []);
       setSummary(res.summary || null);
-      if (!statusFilter && !actorFilter && !search) {
+      setPageInfo(res.pageInfo || null);
+      if (!statusFilter && !actorFilter && !search && !selectedBranchId && !selectedRegionId) {
         await setOfflineCache(cacheKey, res);
       }
     } finally {
       setLoading(false);
     }
-  }, [activeRole, actorFilter, isOnline, search, statusFilter]);
+  }, [
+    activeRole,
+    actorFilter,
+    categoryFilter,
+    isOnline,
+    search,
+    selectedBranchId,
+    selectedRegionId,
+    statusFilter,
+    useHierarchyMode,
+    viewMode,
+  ]);
 
   useEffect(() => {
     setSelectedRegionId(null);
     setSelectedBranchId(null);
     setExpandedCategory(null);
     setCategoryFilter('');
+    setHierRegions([]);
+    setHierBranches([]);
+    setHierCategories([]);
+    setPageInfo(null);
   }, [activeRole]);
 
   useEffect(() => {
-    setRecords([]);
-    setSummary(null);
     loadRegister();
   }, [loadRegister, activeRole]);
 
   const handleDownloadStatement = async () => {
     const targetBranchId =
       selectedBranchId ||
+      hierBranches[0]?.id ||
       records.find((r) => !selectedRegionId || r.region_id === selectedRegionId)?.branch_id ||
       records[0]?.branch_id;
     if (!targetBranchId) return;
@@ -219,7 +268,10 @@ export function RegisterView() {
               className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
             >
               <option value="">{lang === 'hi' ? 'सभी श्रेणियां' : 'All Categories'}</option>
-              {Array.from(new Set(records.map((r) => r.category).filter(Boolean))).map((cat) => (
+              {(hierCategories.length > 0
+                ? hierCategories
+                : Array.from(new Set(records.map((r) => r.category).filter(Boolean)))
+              ).map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
                 </option>
@@ -285,7 +337,7 @@ export function RegisterView() {
 
         <button
           type="button"
-          disabled={!isOnline || statementLoading || records.length === 0}
+          disabled={!isOnline || statementLoading || (!selectedBranchId && hierBranches.length === 0 && records.length === 0)}
           onClick={handleDownloadStatement}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50"
         >
@@ -317,21 +369,13 @@ export function RegisterView() {
         </div>
       </div>
 
-      {/* CARDS VIEW: Role-Aware Hierarchy (HO: RO -> Branch -> Category -> Items | RO/Auditor: Branch -> Category -> Items | Branch: Category -> Items) */}
+      {/* CARDS VIEW: Server-Aggregated Hierarchy (HO: RO -> Branch -> Category -> Items | RO/Auditor: Branch -> Category -> Items | Branch: Category -> Items) */}
       {viewMode === 'CARDS' ? (
-        loading && records.length === 0 ? (
+        loading && hierRegions.length === 0 && hierBranches.length === 0 && records.length === 0 ? (
           <div className="premium-card p-10 text-center text-xs font-semibold text-slate-700">
             {t(lang, 'loadingData')}
           </div>
         ) : (() => {
-          const isHoRole = [
-            'HO_SUPERVISOR',
-            'HO_APPROVER',
-            'HO_VIEWER',
-            'SYSTEM_ADMIN',
-            'SUPER_ADMIN',
-          ].includes(activeRole);
-          const isRoOrAuditor = ['RO_CHECKER', 'AUDITOR'].includes(activeRole);
           const canCapture = ['BRANCH_USER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'].includes(activeRole);
 
           const scrollToTop = () => {
@@ -344,109 +388,26 @@ export function RegisterView() {
             setSelectedRegionId(regionId);
             setSelectedBranchId(null);
             setExpandedCategory(null);
-            setCategoryFilter('');
             scrollToTop();
           };
 
           const handleSelectBranch = (branchId: string | null) => {
             setSelectedBranchId(branchId);
             setExpandedCategory(null);
-            setCategoryFilter('');
             scrollToTop();
           };
 
           const handleSelectCategory = (name: string | null) => {
             setExpandedCategory(name);
-            if (!name) setCategoryFilter('');
             scrollToTop();
           };
 
-          const baseRecords = categoryFilter
-            ? records.filter((r) => r.category === categoryFilter)
-            : records;
-
-          if (baseRecords.length === 0) {
-            return (
-              <div className="premium-card p-10 text-center text-sm text-slate-600">
-                {t(lang, 'noRecordsMatchMsg')}
-              </div>
-            );
-          }
-
-          // Group Regions (for HO/Admin)
-          const roMap = new Map<
-            string,
-            { id: string; code: string; name: string; branchIds: Set<string>; items: any[] }
-          >();
-          for (const rec of baseRecords) {
-            const rid = rec.region_id || rec.region_code || 'UNKNOWN';
-            if (!roMap.has(rid)) {
-              roMap.set(rid, {
-                id: rid,
-                code: rec.region_code || 'RO',
-                name: rec.region_name || rec.region_code || 'Regional Office',
-                branchIds: new Set<string>(),
-                items: [],
-              });
-            }
-            const g = roMap.get(rid)!;
-            g.branchIds.add(rec.branch_id);
-            g.items.push(rec);
-          }
-          const roGroups = Array.from(roMap.values()).sort((a, b) => a.code.localeCompare(b.code));
-          const activeRoGroup = isHoRole ? roGroups.find((g) => g.id === selectedRegionId) || null : null;
-
-          // Records scoped to selected RO (if HO picked one)
-          const roScopedRecords =
-            isHoRole && activeRoGroup
-              ? baseRecords.filter((r) => (r.region_id || r.region_code || 'UNKNOWN') === activeRoGroup.id)
-              : baseRecords;
-
-          // Group Branches
-          const branchMap = new Map<
-            string,
-            { id: string; code: string; name: string; nameHi?: string; regionCode?: string; regionName?: string; items: any[] }
-          >();
-          for (const rec of roScopedRecords) {
-            const bid = rec.branch_id;
-            if (!branchMap.has(bid)) {
-              branchMap.set(bid, {
-                id: bid,
-                code: rec.branch_code,
-                name: rec.branch_name,
-                nameHi: rec.branch_name_hi,
-                regionCode: rec.region_code,
-                regionName: rec.region_name,
-                items: [],
-              });
-            }
-            branchMap.get(bid)!.items.push(rec);
-          }
-          const branchGroups = Array.from(branchMap.values()).sort((a, b) => a.code.localeCompare(b.code));
-          const needsRoStep = isHoRole && !selectedBranchId;
-          const needsBranchStep = isHoRole || isRoOrAuditor || branchGroups.length > 1;
-          const activeBranchGroup = needsBranchStep
-            ? branchGroups.find((b) => b.id === selectedBranchId) || null
-            : branchGroups[0] || null;
-
-          // Records scoped to selected Branch
-          const branchScopedRecords = activeBranchGroup
-            ? roScopedRecords.filter((r) => r.branch_id === activeBranchGroup.id)
-            : roScopedRecords;
-
-          // Group Categories
-          const catGroupsMap = new Map<string, { name: string; nameHi?: string; items: any[] }>();
-          for (const rec of branchScopedRecords) {
-            const cat = rec.category || 'General';
-            if (!catGroupsMap.has(cat)) {
-              catGroupsMap.set(cat, { name: cat, nameHi: rec.category_hi, items: [] });
-            }
-            catGroupsMap.get(cat)!.items.push(rec);
-          }
-          const categoryGroups = Array.from(catGroupsMap.values());
-          const selectedCatGroup = categoryGroups.find((g) => g.name === expandedCategory) || null;
-
-          const renderStatusChips = (stats: ReturnType<typeof computeStatusStats>) => (
+          const renderStatusChips = (stats: {
+            notCapCnt: number;
+            pendingRoCnt: number;
+            acceptedCnt: number;
+            returnedCnt: number;
+          }) => (
             <div className="flex flex-wrap gap-1.5">
               {stats.returnedCnt > 0 && (
                 <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">
@@ -471,19 +432,33 @@ export function RegisterView() {
             </div>
           );
 
-          // Level 1 (HO/Admin only): RO Cards Grid
-          if (needsRoStep && !activeRoGroup) {
+          // Level 1 (HO/Admin): Server-aggregated RO Cards (all 21 MPGB ROs)
+          const activeRoGroup = isHoRole ? hierRegions.find((g) => g.id === selectedRegionId) || null : null;
+          if (isHoRole && !selectedBranchId && !activeRoGroup) {
+            const q = search.trim().toLowerCase();
+            const visibleRos = q
+              ? hierRegions.filter((ro) =>
+                  `${ro.code} ${ro.name} ${ro.name_hi || ''}`.toLowerCase().includes(q)
+                )
+              : hierRegions;
+            if (visibleRos.length === 0) {
+              return (
+                <div className="premium-card p-10 text-center text-sm text-slate-600">
+                  {t(lang, 'noRecordsMatchMsg')}
+                </div>
+              );
+            }
             return (
               <div className="space-y-4">
                 <div className="flex items-center justify-between px-1">
                   <div className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
                     {lang === 'hi' ? 'क्षेत्रीय कार्यालय चुनें (Regional Offices)' : 'Select Regional Office (RO)'}{' '}
-                    ({roGroups.length})
+                    ({visibleRos.length})
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {roGroups.map((ro) => {
-                    const stats = computeStatusStats(ro.items);
+                  {visibleRos.map((ro) => {
+                    const pct = ro.total > 0 ? Math.round((ro.acceptedCnt / ro.total) * 100) : 0;
                     return (
                       <button
                         key={ro.id}
@@ -497,23 +472,23 @@ export function RegisterView() {
                               <Landmark className="w-5 h-5" />
                             </div>
                             <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-[11px] font-extrabold">
-                              {ro.branchIds.size} {ro.branchIds.size === 1 ? 'Branch' : 'Branches'}
+                              {ro.branchCount} {ro.branchCount === 1 ? 'Branch' : 'Branches'}
                             </span>
                           </div>
                           <div>
                             <div className="mono-code text-[11px] font-bold text-indigo-700">{ro.code}</div>
                             <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-blue-800 transition leading-snug mt-0.5">
-                              {ro.name}
+                              {lang === 'hi' && ro.name_hi ? ro.name_hi : ro.name}
                             </h3>
                             <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                              <div className="h-full bg-emerald-600 transition-all" style={{ width: `${stats.pct}%` }} />
+                              <div className="h-full bg-emerald-600 transition-all" style={{ width: `${pct}%` }} />
                             </div>
                           </div>
-                          {renderStatusChips(stats)}
+                          {renderStatusChips(ro)}
                         </div>
                         <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-blue-700">
                           <span>
-                            {lang === 'hi' ? 'शाखाएं देखने के लिए क्लिक करें' : `View ${ro.branchIds.size} branch(es)`} ({stats.total})
+                            {lang === 'hi' ? 'शाखाएं देखने के लिए क्लिक करें' : `View ${ro.branchCount} branch(es)`} ({ro.total})
                           </span>
                           <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                         </div>
@@ -525,8 +500,8 @@ export function RegisterView() {
             );
           }
 
-          // Level 2 (HO after RO selected, OR RO_CHECKER / AUDITOR initial view): Branch Cards Grid
-          if (needsBranchStep && !activeBranchGroup) {
+          // Level 2 (HO after RO selected, OR RO_CHECKER / AUDITOR): Server-aggregated Branch Cards
+          if (useHierarchyMode && !selectedBranchId) {
             return (
               <section className="space-y-4">
                 <div className="premium-card p-4 bg-indigo-50/70 border-indigo-200 space-y-3">
@@ -549,14 +524,14 @@ export function RegisterView() {
                     )}
                     <span className="text-xs font-bold text-slate-700">
                       {lang === 'hi'
-                        ? `शाखा चुनें (${branchGroups.length})`
-                        : `Select Branch (${branchGroups.length})`}
+                        ? `शाखा चुनें (${hierBranches.length})`
+                        : `Select Branch (${hierBranches.length})`}
                     </span>
                   </div>
 
-                  {isHoRole && roGroups.length > 1 && (
-                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-indigo-200/70">
-                      {roGroups.map((ro) => (
+                  {isHoRole && hierRegions.length > 1 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-indigo-200/70 max-h-24 overflow-y-auto">
+                      {hierRegions.map((ro) => (
                         <button
                           key={ro.id}
                           type="button"
@@ -567,60 +542,125 @@ export function RegisterView() {
                               : 'bg-white/90 text-slate-700 border border-indigo-200 hover:bg-indigo-100/60'
                           }`}
                         >
-                          {ro.code} ({ro.branchIds.size})
+                          {ro.code.replace(/^RO-/, '')} ({ro.branchCount})
                         </button>
                       ))}
                     </div>
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {branchGroups.map((br) => {
-                    const stats = computeStatusStats(br.items);
-                    return (
-                      <button
-                        key={br.id}
-                        type="button"
-                        onClick={() => handleSelectBranch(br.id)}
-                        className="premium-card p-5 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 hover:border-blue-400 hover:shadow-md bg-white group"
-                      >
-                        <div className="space-y-3">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 group-hover:bg-teal-700 group-hover:text-white transition flex items-center justify-center shrink-0">
-                              <Building2 className="w-5 h-5" />
+                {loading && hierBranches.length === 0 ? (
+                  <div className="premium-card p-10 text-center text-xs font-semibold text-slate-700">
+                    {t(lang, 'loadingData')}
+                  </div>
+                ) : hierBranches.length === 0 ? (
+                  <div className="premium-card p-10 text-center text-sm text-slate-600">
+                    {t(lang, 'noRecordsMatchMsg')}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {hierBranches.map((br) => {
+                      const pct = br.total > 0 ? Math.round((br.acceptedCnt / br.total) * 100) : 0;
+                      return (
+                        <button
+                          key={br.id}
+                          type="button"
+                          onClick={() => handleSelectBranch(br.id)}
+                          className="premium-card p-5 text-left transition-all cursor-pointer flex flex-col justify-between gap-4 hover:border-blue-400 hover:shadow-md bg-white group"
+                        >
+                          <div className="space-y-3">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 group-hover:bg-teal-700 group-hover:text-white transition flex items-center justify-center shrink-0">
+                                <Building2 className="w-5 h-5" />
+                              </div>
+                              <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-[11px] font-extrabold">
+                                {br.total} {lang === 'hi' ? 'पैरामीटर' : 'Items'}
+                              </span>
                             </div>
-                            <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-[11px] font-extrabold">
-                              {stats.total} {lang === 'hi' ? 'पैरामीटर' : 'Items'}
+                            <div>
+                              <div className="mono-code text-[11px] font-bold text-teal-700">
+                                {br.code} {br.ifsc ? `• ${br.ifsc}` : br.region_code ? `• ${br.region_code}` : ''}
+                              </div>
+                              <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-blue-800 transition leading-snug mt-0.5">
+                                {lang === 'hi' && br.name_hi ? br.name_hi : br.name}
+                              </h3>
+                              {br.city && (
+                                <div className="text-[11px] text-slate-500 mt-0.5">{br.city}</div>
+                              )}
+                              <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                                <div className="h-full bg-emerald-600 transition-all" style={{ width: `${pct}%` }} />
+                              </div>
+                            </div>
+                            {renderStatusChips(br)}
+                          </div>
+                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-blue-700">
+                            <span>
+                              {lang === 'hi' ? 'श्रेणियां देखने के लिए क्लिक करें' : 'Open branch categories'}
                             </span>
+                            <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                           </div>
-                          <div>
-                            <div className="mono-code text-[11px] font-bold text-teal-700">
-                              {br.code} {br.regionCode ? `• ${br.regionCode}` : ''}
-                            </div>
-                            <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-blue-800 transition leading-snug mt-0.5">
-                              {lang === 'hi' && br.nameHi ? br.nameHi : br.name}
-                            </h3>
-                            <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                              <div className="h-full bg-emerald-600 transition-all" style={{ width: `${stats.pct}%` }} />
-                            </div>
-                          </div>
-                          {renderStatusChips(stats)}
-                        </div>
-                        <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-blue-700">
-                          <span>
-                            {lang === 'hi' ? 'श्रेणियां देखने के लिए क्लिक करें' : 'Open branch categories'}
-                          </span>
-                          <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </section>
             );
           }
 
-          // Breadcrumb trail shared by Level 3 (Categories) & Level 4 (Parameters)
+          // Level 3 & 4 (Branch selected OR Branch User): group loaded records (~40 per branch)
+          if (loading && records.length === 0) {
+            return (
+              <div className="premium-card p-10 text-center text-xs font-semibold text-slate-700">
+                {t(lang, 'loadingData')}
+              </div>
+            );
+          }
+
+          const baseRecords = categoryFilter
+            ? records.filter((r) => r.category === categoryFilter)
+            : records;
+
+          if (baseRecords.length === 0) {
+            return (
+              <div className="space-y-4">
+                {useHierarchyMode && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectBranch(null)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-extrabold text-slate-800"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    {lang === 'hi' ? 'सभी शाखाएं' : 'Back to Branches'}
+                  </button>
+                )}
+                <div className="premium-card p-10 text-center text-sm text-slate-600">
+                  {t(lang, 'noRecordsMatchMsg')}
+                </div>
+              </div>
+            );
+          }
+
+          const activeBranchMeta =
+            hierBranches.find((b) => b.id === selectedBranchId) || {
+              id: baseRecords[0].branch_id,
+              code: baseRecords[0].branch_code,
+              name: baseRecords[0].branch_name,
+              name_hi: baseRecords[0].branch_name_hi,
+            };
+
+          const catGroupsMap = new Map<string, { name: string; nameHi?: string; items: any[] }>();
+          for (const rec of baseRecords) {
+            const cat = rec.category || 'General';
+            if (!catGroupsMap.has(cat)) {
+              catGroupsMap.set(cat, { name: cat, nameHi: rec.category_hi, items: [] });
+            }
+            catGroupsMap.get(cat)!.items.push(rec);
+          }
+          const categoryGroups = Array.from(catGroupsMap.values());
+          const selectedCatGroup = categoryGroups.find((g) => g.name === expandedCategory) || null;
+          const needsBranchStep = useHierarchyMode;
+
           const renderBreadcrumbBar = () => {
             const showBar = isHoRole || needsBranchStep || Boolean(selectedCatGroup);
             if (!showBar) return null;
@@ -661,7 +701,7 @@ export function RegisterView() {
                       {lang === 'hi' ? 'सभी शाखाएं' : 'All Branches'}
                     </button>
                   )}
-                  {activeBranchGroup && needsBranchStep && (
+                  {needsBranchStep && (
                     <>
                       <ChevronRight className="w-4 h-4 text-slate-400" />
                       <button
@@ -673,7 +713,10 @@ export function RegisterView() {
                             : 'bg-teal-700 text-white'
                         }`}
                       >
-                        {activeBranchGroup.code} • {lang === 'hi' && activeBranchGroup.nameHi ? activeBranchGroup.nameHi : activeBranchGroup.name}
+                        {activeBranchMeta.code} •{' '}
+                        {lang === 'hi' && activeBranchMeta.name_hi
+                          ? activeBranchMeta.name_hi
+                          : activeBranchMeta.name}
                       </button>
                     </>
                   )}
@@ -700,26 +743,6 @@ export function RegisterView() {
                     </>
                   )}
                 </div>
-
-                {/* Quick switcher tabs at Category level OR Parameter level */}
-                {!selectedCatGroup && needsBranchStep && branchGroups.length > 1 && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-blue-200/70">
-                    {branchGroups.map((br) => (
-                      <button
-                        key={br.id}
-                        type="button"
-                        onClick={() => handleSelectBranch(br.id)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-                          br.id === activeBranchGroup?.id
-                            ? 'bg-teal-700 text-white'
-                            : 'bg-white/90 text-slate-700 border border-blue-200 hover:bg-blue-100/60'
-                        }`}
-                      >
-                        {br.code} — {lang === 'hi' && br.nameHi ? br.nameHi : br.name}
-                      </button>
-                    ))}
-                  </div>
-                )}
 
                 {selectedCatGroup && categoryGroups.length > 1 && (
                   <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-blue-200/70">
@@ -876,6 +899,13 @@ export function RegisterView() {
       ) : (
         /* TABLE VIEW (Fallback / Optional List Mode) */
         <div className="premium-card overflow-hidden">
+          {pageInfo?.hasMore && (
+            <div className="px-5 py-2.5 bg-amber-50 border-b border-amber-200 text-xs font-semibold text-amber-950">
+              {lang === 'hi'
+                ? `प्रथम ${records.length} रिकॉर्ड दिखाए जा रहे हैं — अधिक संकीर्ण करने के लिए RO/शाखा या खोज फ़िल्टर उपयोग करें।`
+                : `Showing first ${records.length} matching records (${summary?.total ?? 'many'} total) — select an RO/Branch or search to narrow down.`}
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>

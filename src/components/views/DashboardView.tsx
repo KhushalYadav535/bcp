@@ -59,7 +59,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
       const qs = asOfDate ? `?asOf=${encodeURIComponent(new Date(`${asOfDate}T23:59:59Z`).toISOString())}` : '';
       const [sc, reg] = await Promise.all([
         apiFetch<any>(`/api/scoring/dashboard${qs}`),
-        apiFetch<any>('/api/registers'),
+        apiFetch<any>('/api/registers?limit=1'),
       ]);
       if (requestSeqRef.current !== seq) return;
       setScoringData(sc);
