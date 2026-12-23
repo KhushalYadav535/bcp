@@ -8,6 +8,7 @@ import {
   Building2,
   ChevronRight,
   Clock,
+  Download,
   FolderOpen,
   Landmark,
   LayoutGrid,
@@ -17,7 +18,7 @@ import {
   Send,
   ShieldAlert,
 } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, downloadAuthenticatedBlob } from '@/lib/api';
 import { StatusBadge } from '@/components/StatusBadge';
 import { usePortal } from '@/context/PortalContext';
 import { localizeMessage, t } from '@/lib/i18n';
@@ -218,9 +219,20 @@ export function HoSupervisionView() {
                   <AlertOctagon className="w-4 h-4 text-rose-600" />
                   {t(lang, 'repeatReturnAlertsTitle')} ({alerts.repeatReturns3x90d.length})
                 </h2>
-                <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 text-xs font-bold">
-                  {alerts.repeatReturns3x90d.length}
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadAuthenticatedBlob('/api/reports/exports/ho-alerts.xlsx', 'ho-alerts.xlsx')
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-800 text-[11px] font-bold"
+                  >
+                    <Download className="w-3 h-3" /> .xlsx
+                  </button>
+                  <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 text-xs font-bold">
+                    {alerts.repeatReturns3x90d.length}
+                  </span>
+                </div>
               </div>
               {alerts.repeatReturns3x90d.length === 0 ? (
                 <div className="text-xs text-slate-600 py-4">{t(lang, 'noRepeatReturns')}</div>

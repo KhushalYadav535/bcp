@@ -7,6 +7,7 @@ import {
   Building2,
   CheckCircle2,
   ChevronRight,
+  Download,
   Eye,
   FolderOpen,
   LayoutGrid,
@@ -17,12 +18,13 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import { apiFetch, API_BASE } from '@/lib/api';
+import { apiFetch, API_BASE, downloadAuthenticatedBlob } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { localizeMessage, RESPONSE_TYPE_LABELS, t } from '@/lib/i18n';
 import { StatusBadge } from '@/components/StatusBadge';
 import { EvidenceLightbox } from '@/components/EvidenceLightbox';
 import { EvidenceImage } from '@/components/EvidenceImage';
+import { FieldChangeRequestsPanel } from '@/components/views/FieldChangeRequestsPanel';
 
 const RETURN_REASONS = [
   'BLURRY_IMAGE',
@@ -39,6 +41,8 @@ export function RoQueueView() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [queueMode, setQueueMode] = useState<'CARDS' | 'LIST'>('CARDS');
+  const [showChangeReqs, setShowChangeReqs] = useState(false);
+  const [vacantSeatsCount, setVacantSeatsCount] = useState(0);
   const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [decisionMode, setDecisionMode] = useState<'ACCEPT' | 'ACCEPT_WITH_OBSERVATION' | 'RETURN'>('ACCEPT');
@@ -54,6 +58,9 @@ export function RoQueueView() {
     try {
       const res = await apiFetch<{ queue: any[] }>('/api/review/ro-queue');
       setQueue(res.queue || []);
+      apiFetch<{ vacantCount: number }>('/api/seats/vacancy-alerts')
+        .then((v) => setVacantSeatsCount(v.vacantCount || 0))
+        .catch(() => {});
       if (res.queue?.length > 0) {
         setSelectedId((prev) =>
           prev && res.queue.some((q) => q.id === prev) ? prev : res.queue[0].id
@@ -153,6 +160,15 @@ export function RoQueueView() {
 
   return (
     <div className="space-y-5">
+      {vacantSeatsCount > 0 && (
+        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center justify-between gap-2">
+          <span>
+            {lang === 'hi'
+              ? `चेतावनी: इस क्षेत्रीय कार्यालय में ${vacantSeatsCount} सीट(सीटें) रिक्त हैं।`
+              : `Seat Vacancy Alert: ${vacantSeatsCount} operational seat(s) in your scope currently have no active holder assigned.`}
+          </span>
+        </div>
+      )}
       {feedback && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
           {feedback}
@@ -163,6 +179,8 @@ export function RoQueueView() {
           {localizeMessage(error, lang)}
         </div>
       )}
+
+      {showChangeReqs && <FieldChangeRequestsPanel />}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left Queue Panel (Card Drill-Down: Branch → Category → Items, with All List toggle) */}
@@ -175,14 +193,37 @@ export function RoQueueView() {
                 </h2>
                 <p className="text-[11px] text-slate-600">{t(lang, 'hoReferredFirstHint')}</p>
               </div>
-              <button
-                type="button"
-                disabled={checkedIds.length === 0}
-                onClick={handleBulkAccept}
-                className="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold disabled:opacity-40 shrink-0"
-              >
-                {t(lang, 'bulkAcceptClean')} ({checkedIds.length})
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowChangeReqs((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold ${
+                    showChangeReqs
+                      ? 'bg-amber-600 text-white border-amber-600'
+                      : 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                  }`}
+                >
+                  Change Requests
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadAuthenticatedBlob('/api/reports/exports/ro-queue.xlsx', 'ro-queue.xlsx')
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold"
+                  title="Download RO Queue Excel (.xlsx)"
+                >
+                  <Download className="w-3 h-3" /> .xlsx
+                </button>
+                <button
+                  type="button"
+                  disabled={checkedIds.length === 0}
+                  onClick={handleBulkAccept}
+                  className="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold disabled:opacity-40 shrink-0"
+                >
+                  {t(lang, 'bulkAcceptClean')} ({checkedIds.length})
+                </button>
+              </div>
             </div>
             {queue.length > 0 && (
               <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5">
@@ -614,9 +655,8 @@ export function RoQueueView() {
                             className="w-full h-44 rounded-xl overflow-hidden border border-slate-200 bg-white relative group block"
                           >
                             <EvidenceImage
-                              src={`${API_BASE}/api/evidence/${ev.id}/file?token=${encodeURIComponent(
-                                token
-                              )}`}
+                              evidenceId={ev.id}
+                              signedUrl={ev.signedUrl}
                               alt={ev.file_name}
                               retryLabel={t(lang, 'retryPhoto')}
                               failedLabel={t(lang, 'photoUnavailable')}
@@ -677,9 +717,8 @@ export function RoQueueView() {
                             className="w-full h-44 rounded-xl overflow-hidden border border-slate-200 bg-white block"
                           >
                             <EvidenceImage
-                              src={`${API_BASE}/api/evidence/${ev.id}/file?token=${encodeURIComponent(
-                                token
-                              )}`}
+                              evidenceId={ev.id}
+                              signedUrl={ev.signedUrl}
                               alt={ev.file_name}
                               retryLabel={t(lang, 'retryPhoto')}
                               failedLabel={t(lang, 'photoUnavailable')}

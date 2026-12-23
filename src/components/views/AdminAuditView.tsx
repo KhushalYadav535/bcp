@@ -13,14 +13,15 @@ import {
   UserX,
   X,
 } from 'lucide-react';
-import { apiFetch, API_BASE } from '@/lib/api';
+import { apiFetch, API_BASE, downloadAuthenticatedBlob } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { localizeMessage, t } from '@/lib/i18n';
+import { SeatsManagementPanel } from '@/components/views/SeatsManagementPanel';
 
 export function AdminAuditView() {
   const { lang, activeRole } = usePortal();
   const [subTab, setSubTab] = useState<
-    'AUDIT' | 'USERS' | 'BRANCHES' | 'DEVICES' | 'SETTINGS' | 'EXIT_EXPORTS'
+    'AUDIT' | 'SEATS' | 'USERS' | 'BRANCHES' | 'DEVICES' | 'SETTINGS' | 'EXIT_EXPORTS'
   >('AUDIT');
   const [logs, setLogs] = useState<any[]>([]);
   const [chainStatus, setChainStatus] = useState<any>(null);
@@ -340,6 +341,7 @@ export function AdminAuditView() {
         {(
           [
             ['AUDIT', t(lang, 'auditTabLabel')],
+            ['SEATS', lang === 'hi' ? 'सीटें, अधिकारी व ट्रांसफर' : 'Seats, Persons & Transfer'],
             ['USERS', t(lang, 'usersTabLabel')],
             ['BRANCHES', t(lang, 'branchesTabLabel')],
             ['DEVICES', t(lang, 'devicesTabLabel')],
@@ -361,6 +363,8 @@ export function AdminAuditView() {
           </button>
         ))}
       </div>
+
+      {subTab === 'SEATS' && <SeatsManagementPanel />}
 
       {subTab === 'AUDIT' && (
         <div className="space-y-4">
@@ -410,18 +414,29 @@ export function AdminAuditView() {
               >
                 <Play className="w-3.5 h-3.5" /> {t(lang, 'runJobsBtn')}
               </button>
-              <a
-                href={`${API_BASE}/api/admin/audit/export.csv?token=${encodeURIComponent(token)}`}
+              <button
+                type="button"
+                onClick={() =>
+                  downloadAuthenticatedBlob('/api/reports/exports/audit-logs.xlsx', 'audit-trail.xlsx')
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-xs font-bold text-blue-800 hover:bg-blue-100"
+              >
+                <Download className="w-3.5 h-3.5" /> Excel (.xlsx)
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadAuthenticatedBlob('/api/admin/audit/export.csv', 'audit-trail.csv')}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700"
               >
                 <Download className="w-3.5 h-3.5" /> CSV
-              </a>
-              <a
-                href={`${API_BASE}/api/admin/audit/export.syslog?token=${encodeURIComponent(token)}`}
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadAuthenticatedBlob('/api/admin/audit/export.syslog', 'audit-trail.syslog')}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700"
               >
                 <Download className="w-3.5 h-3.5" /> Syslog (SIEM)
-              </a>
+              </button>
             </div>
           </div>
 

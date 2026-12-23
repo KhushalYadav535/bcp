@@ -12,6 +12,7 @@ import {
   Camera,
   CheckCircle2,
   ChevronRight,
+  Download,
   FolderOpen,
   HardDrive,
   Landmark,
@@ -20,7 +21,7 @@ import {
   List,
   ShieldAlert,
 } from 'lucide-react';
-import { apiFetch, API_BASE } from '@/lib/api';
+import { apiFetch, API_BASE, downloadAuthenticatedBlob } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { t } from '@/lib/i18n';
 import { GradeBadge, StatusBadge } from '@/components/StatusBadge';
@@ -332,8 +333,17 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
                 {t(lang, 'branchScoreboardSub')}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadAuthenticatedBlob('/api/reports/exports/scoreboard.xlsx', 'scoreboard.xlsx')
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
+                >
+                  <Download className="w-3.5 h-3.5" /> Excel (.xlsx)
+                </button>
+                <div className="flex flex-wrap gap-1.5">
                 {(scoringData?.regions || []).map((r: any) => (
                   <span
                     key={r.regionId}
@@ -371,7 +381,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
                   </button>
                 </div>
               )}
-            </div>
+              </div>
           </div>
 
           {drillBranch ? (() => {
@@ -525,9 +535,8 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
                                 className="block w-full h-36 rounded-lg overflow-hidden border border-slate-200 bg-white group relative"
                               >
                                 <EvidenceImage
-                                  src={`${API_BASE}/api/evidence/${firstPhoto.id}/file?token=${encodeURIComponent(
-                                    token || ''
-                                  )}`}
+                                  evidenceId={firstPhoto.id}
+                                  signedUrl={firstPhoto.signedUrl}
                                   alt={rec.record_code}
                                   retryLabel={t(lang, 'retryPhoto')}
                                   failedLabel={t(lang, 'photoUnavailable')}

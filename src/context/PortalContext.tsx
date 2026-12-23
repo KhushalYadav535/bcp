@@ -11,7 +11,12 @@ import {
 } from '@/lib/offlineStore';
 
 export interface UserRoleInfo {
-  id: string;
+  id?: string;
+  seat_id?: string;
+  seat_code?: string;
+  seat_title?: string;
+  seat_title_hi?: string;
+  holding_id?: string;
   role: string;
   scope_type: 'PLATFORM' | 'BANK' | 'REGION' | 'BRANCH';
   scope_branch_id?: string | null;
@@ -59,6 +64,8 @@ interface PortalContextType {
   user: AuthUser | null;
   roles: UserRoleInfo[];
   activeRole: string;
+  activeSeatId: string;
+  activeSeat: UserRoleInfo | null;
   activeTenant: TenantInfo | null;
   tenants: TenantInfo[];
   token: string | null;
@@ -76,9 +83,11 @@ interface PortalContextType {
     user: AuthUser;
     roles: UserRoleInfo[];
     activeRole: string;
+    activeSeatId?: string;
     activeTenant?: TenantInfo | null;
   }) => void;
   switchRole: (role: string) => void;
+  switchSeat: (seatId: string) => Promise<void>;
   setActiveTenant: (tenant: TenantInfo | null) => void;
   refreshTenants: () => Promise<TenantInfo[]>;
   setLang: (lang: Lang) => void;
@@ -96,6 +105,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [roles, setRoles] = useState<UserRoleInfo[]>([]);
   const [activeRole, setActiveRole] = useState<string>('');
+  const [activeSeatId, setActiveSeatId] = useState<string>('');
   const [activeTenant, setActiveTenantState] = useState<TenantInfo | null>(null);
   const [tenants, setTenants] = useState<TenantInfo[]>([]);
   const [token, setToken] = useState<string | null>(null);
@@ -176,21 +186,30 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
 
     setToken(savedToken);
     if (savedRole) setActiveRole(savedRole);
+    const savedSeatId = localStorage.getItem('bcp_active_seat_id');
+    if (savedSeatId) setActiveSeatId(savedSeatId);
 
     try {
       const me = await apiFetch<{
         user: AuthUser;
         roles: UserRoleInfo[];
         activeRole: string;
+        activeSeatId?: string;
         activeTenant?: TenantInfo | null;
       }>('/api/auth/me');
       setUser(me.user);
       setRoles(me.roles);
-      const effectiveRole = savedRole && me.roles.some((r) => r.role === savedRole)
-        ? savedRole
-        : me.activeRole;
+      const matchedSeat =
+        (savedSeatId && me.roles.find((r) => (r.seat_id || r.id) === savedSeatId)) ||
+        (savedRole && me.roles.find((r) => r.role === savedRole)) ||
+        me.roles.find((r) => (r.seat_id || r.id) === me.activeSeatId) ||
+        me.roles[0];
+      const effectiveRole = matchedSeat?.role || me.activeRole;
+      const effectiveSeatId = matchedSeat?.seat_id || matchedSeat?.id || me.activeSeatId || '';
       setActiveRole(effectiveRole);
+      setActiveSeatId(effectiveSeatId);
       localStorage.setItem('bcp_active_role', effectiveRole);
+      if (effectiveSeatId) localStorage.setItem('bcp_active_seat_id', effectiveSeatId);
 
       if (effectiveRole === 'SUPER_ADMIN') {
         const list = await refreshTenants();
@@ -205,9 +224,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     } catch {
       localStorage.removeItem('bcp_token');
       localStorage.removeItem('bcp_active_role');
+      localStorage.removeItem('bcp_active_seat_id');
       localStorage.removeItem('bcp_active_tenant_id');
       setToken(null);
       setUser(null);
+      setActiveSeatId('');
       setActiveTenantState(null);
       setTenants([]);
     } finally {
@@ -243,10 +264,15 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       user: AuthUser;
       roles: UserRoleInfo[];
       activeRole: string;
+      activeSeatId?: string;
       activeTenant?: TenantInfo | null;
     }) => {
+      const defaultSeatId =
+        payload.activeSeatId || payload.roles?.[0]?.seat_id || payload.roles?.[0]?.id || '';
       localStorage.setItem('bcp_token', payload.token);
       localStorage.setItem('bcp_active_role', payload.activeRole);
+      if (defaultSeatId) localStorage.setItem('bcp_active_seat_id', defaultSeatId);
+      else localStorage.removeItem('bcp_active_seat_id');
       localStorage.removeItem('bcp_active_tenant_id');
       setNotifications([]);
       setUnreadCount(0);
@@ -254,6 +280,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       setUser(payload.user);
       setRoles(payload.roles);
       setActiveRole(payload.activeRole);
+      setActiveSeatId(defaultSeatId);
       setActiveTenantState(payload.activeTenant || null);
       if (payload.activeRole === 'SUPER_ADMIN') {
         refreshTenants();
@@ -268,10 +295,43 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     [refreshTenants]
   );
 
-  const switchRole = useCallback((role: string) => {
-    localStorage.setItem('bcp_active_role', role);
-    setActiveRole(role);
-  }, []);
+  const switchSeat = useCallback(
+    async (seatId: string) => {
+      const target = roles.find((r) => (r.seat_id || r.id) === seatId);
+      if (!target) return;
+      try {
+        await apiFetch('/api/auth/switch-seat', {
+          method: 'POST',
+          body: JSON.stringify({ seatId }),
+        });
+      } catch {
+        // Fallback smoothly if header-based switch
+      }
+      localStorage.setItem('bcp_active_seat_id', seatId);
+      localStorage.setItem('bcp_active_role', target.role);
+      setActiveSeatId(seatId);
+      setActiveRole(target.role);
+    },
+    [roles]
+  );
+
+  const switchRole = useCallback(
+    (role: string) => {
+      const matched = roles.find((r) => r.role === role);
+      const nextSeatId = matched?.seat_id || matched?.id || '';
+      localStorage.setItem('bcp_active_role', role);
+      if (nextSeatId) localStorage.setItem('bcp_active_seat_id', nextSeatId);
+      setActiveRole(role);
+      if (nextSeatId) setActiveSeatId(nextSeatId);
+      if (nextSeatId && localStorage.getItem('bcp_token')) {
+        apiFetch('/api/auth/switch-seat', {
+          method: 'POST',
+          body: JSON.stringify({ seatId: nextSeatId }),
+        }).catch(() => {});
+      }
+    },
+    [roles]
+  );
 
   const setLang = useCallback((nextLang: Lang) => {
     setLangState(nextLang);
@@ -296,11 +356,13 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     } finally {
       localStorage.removeItem('bcp_token');
       localStorage.removeItem('bcp_active_role');
+      localStorage.removeItem('bcp_active_seat_id');
       localStorage.removeItem('bcp_active_tenant_id');
       setToken(null);
       setUser(null);
       setRoles([]);
       setActiveRole('');
+      setActiveSeatId('');
       setActiveTenantState(null);
       setTenants([]);
       setNotifications([]);
@@ -395,12 +457,20 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isOnline, user, offlineQueue, syncOfflineQueue]);
 
+  const activeSeat =
+    roles.find((r) => (r.seat_id || r.id) === activeSeatId) ||
+    roles.find((r) => r.role === activeRole) ||
+    roles[0] ||
+    null;
+
   return (
     <PortalContext.Provider
       value={{
         user,
         roles,
         activeRole,
+        activeSeatId,
+        activeSeat,
         activeTenant,
         tenants,
         token,
@@ -415,6 +485,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         loggingOut,
         setSession,
         switchRole,
+        switchSeat,
         setActiveTenant,
         refreshTenants,
         setLang,

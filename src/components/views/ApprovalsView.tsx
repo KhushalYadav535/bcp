@@ -5,6 +5,7 @@ import { CheckCircle2, ShieldAlert, Sliders, XCircle } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { localizeMessage, t } from '@/lib/i18n';
+import { FieldChangeRequestsPanel } from '@/components/views/FieldChangeRequestsPanel';
 
 export function ApprovalsView() {
   const { user, activeRole, lang } = usePortal();
@@ -531,6 +532,8 @@ export function ApprovalsView() {
           </div>
         </div>
       )}
+
+      <FieldChangeRequestsPanel />
     </div>
   );
 }

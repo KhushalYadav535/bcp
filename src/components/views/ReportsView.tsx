@@ -5,9 +5,11 @@ import { Calendar, Download, FileSpreadsheet, FileText, Mail, RefreshCw } from '
 import { apiFetch, API_BASE } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { t } from '@/lib/i18n';
+import { CompliancePositionPanel } from '@/components/views/CompliancePositionPanel';
 
 export function ReportsView() {
   const { lang, activeRole } = usePortal();
+  const [reportTab, setReportTab] = useState<'POSITION' | 'ARCHIVE'>('POSITION');
   const [jobs, setJobs] = useState<any[]>([]);
   const [schedules, setSchedules] = useState<any[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
@@ -87,6 +89,35 @@ export function ReportsView() {
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setReportTab('POSITION')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold border transition ${
+            reportTab === 'POSITION'
+              ? 'bg-blue-700 text-white border-blue-700'
+              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          {lang === 'hi' ? 'अनुपालन स्थिति ड्रिल-डाउन रिपोर्ट' : 'Compliance Position Drill-Down Report'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setReportTab('ARCHIVE')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold border transition ${
+            reportTab === 'ARCHIVE'
+              ? 'bg-blue-700 text-white border-blue-700'
+              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          {lang === 'hi' ? 'स्टेटमेंट, पीडीएफ व अनुसूचित रिपोर्ट' : 'Statements, PDFs & Scheduled Exports'}
+        </button>
+      </div>
+
+      {reportTab === 'POSITION' ? (
+        <CompliancePositionPanel />
+      ) : (
+        <div className="space-y-6">
       {msg && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
           {msg}
@@ -331,6 +362,8 @@ export function ReportsView() {
           </div>
         )}
       </form>
+        </div>
+      )}
     </div>
   );
 }

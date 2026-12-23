@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, ShieldAlert, ShieldCheck, MapPin, Hash, Camera, Clock } from 'lucide-react';
-import { API_BASE } from '@/lib/api';
+import { apiFetch, API_BASE } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { t } from '@/lib/i18n';
 import { EvidenceImage } from '@/components/EvidenceImage';
@@ -16,21 +16,35 @@ export function EvidenceLightbox({
 }) {
   const { lang } = usePortal();
 
+  const [resolvedUrl, setResolvedUrl] = useState<string | null>(
+    evidence?.signedUrl ? `${API_BASE}${evidence.signedUrl}` : null
+  );
+
   useEffect(() => {
     if (!evidence) return;
+    let active = true;
+    if (evidence.signedUrl) {
+      setResolvedUrl(`${API_BASE}${evidence.signedUrl}`);
+    } else {
+      setResolvedUrl(null);
+      apiFetch<{ signedUrl: string }>(`/api/evidence/${evidence.id}/signed-url`)
+        .then((r) => {
+          if (active && r?.signedUrl) setResolvedUrl(`${API_BASE}${r.signedUrl}`);
+        })
+        .catch(() => {});
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      active = false;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [evidence, onClose]);
 
   if (!evidence) return null;
 
-  const token = typeof window !== 'undefined' ? localStorage.getItem('bcp_token') : '';
-  const imgUrl = `${API_BASE}/api/evidence/${evidence.id}/file?token=${encodeURIComponent(
-    token || ''
-  )}`;
   const flags = Array.isArray(evidence.flags) ? evidence.flags : [];
 
   return (
@@ -64,7 +78,8 @@ export function EvidenceLightbox({
           <div className="lg:col-span-7 bg-slate-100 flex items-center justify-center p-4 min-h-[340px]">
             {evidence.mime_type?.startsWith('image/') ? (
               <EvidenceImage
-                src={imgUrl}
+                evidenceId={evidence.id}
+                signedUrl={evidence.signedUrl}
                 alt={evidence.file_name}
                 retryLabel={t(lang, 'retryPhoto')}
                 failedLabel={t(lang, 'photoUnavailable')}
@@ -73,14 +88,16 @@ export function EvidenceLightbox({
             ) : (
               <div className="text-center p-8 bg-white rounded-xl border border-slate-200">
                 <p className="font-semibold text-slate-800">{evidence.file_name}</p>
-                <a
-                  href={imgUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-3 inline-flex px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold"
-                >
-                  Open Document
-                </a>
+                {resolvedUrl && (
+                  <a
+                    href={resolvedUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-3 inline-flex px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold"
+                  >
+                    Open Document
+                  </a>
+                )}
               </div>
             )}
           </div>

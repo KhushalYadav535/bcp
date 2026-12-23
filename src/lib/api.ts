@@ -17,14 +17,58 @@ function getAuthHeaders(): Record<string, string> {
   if (typeof window === 'undefined') return {};
   const token = localStorage.getItem('bcp_token');
   const activeRole = localStorage.getItem('bcp_active_role');
+  const activeSeatId = localStorage.getItem('bcp_active_seat_id');
   const activeTenantId = localStorage.getItem('bcp_active_tenant_id');
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (activeRole) headers['X-Active-Role'] = activeRole;
+  if (activeSeatId) headers['X-Active-Seat'] = activeSeatId;
   if (activeRole === 'SUPER_ADMIN' && activeTenantId) {
     headers['X-Tenant-Id'] = activeTenantId;
   }
   return headers;
+}
+
+export async function downloadAuthenticatedBlob(
+  path: string,
+  fallbackFileName: string
+): Promise<{ queued?: boolean; message?: string; job?: any; downloaded?: boolean; filename?: string }> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: 'GET',
+    headers: getAuthHeaders(),
+  });
+  const contentType = res.headers.get('content-type') || '';
+  if (res.status === 202 || contentType.includes('application/json')) {
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new ApiError(
+        res.status,
+        data?.detail || data?.error?.message || `Download failed (${res.status})`,
+        data?.code || data?.error?.code || 'DOWNLOAD_FAILED'
+      );
+    }
+    if (data?.queued) {
+      return { queued: true, message: data.message, job: data.job };
+    }
+  }
+  if (!res.ok) {
+    throw new ApiError(res.status, `Download failed (${res.status})`, 'DOWNLOAD_FAILED');
+  }
+  const blob = await res.blob();
+  const disp = res.headers.get('content-disposition') || '';
+  const match = disp.match(/filename="?([^"]+)"?/i);
+  const filename = match?.[1] || fallbackFileName;
+  if (typeof window !== 'undefined') {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return { downloaded: true, filename };
 }
 
 export async function apiFetch<T = any>(

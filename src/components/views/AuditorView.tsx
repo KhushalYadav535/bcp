@@ -11,7 +11,7 @@ import {
   ShieldAlert,
   UserCheck,
 } from 'lucide-react';
-import { apiFetch, uploadEvidenceResumable } from '@/lib/api';
+import { apiFetch, downloadAuthenticatedBlob, uploadEvidenceResumable } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { COVERAGE_STATUS_LABELS, SEVERITY_LABELS, t } from '@/lib/i18n';
 import { CameraCaptureModal, CapturedPhotoPayload } from '@/components/CameraCaptureModal';
@@ -207,7 +207,7 @@ export function AuditorView() {
     });
     setClosingVisit(visit);
     setCloseChallengeId(res.challengeId);
-    const hint = SHOW_DEV_OTP ? res.devOtpHint || '' : '';
+    const hint = res.devOtpHint || '';
     setCloseOtpHint(hint);
     setCloseOtp(hint);
   };
@@ -438,8 +438,20 @@ export function AuditorView() {
 
       {/* Branch Coverage Matrix */}
       <div className="premium-card overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70">
+        <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
           <h2 className="text-sm font-extrabold text-slate-900">{t(lang, 'auditorCoverageTitle')}</h2>
+          <button
+            type="button"
+            onClick={() =>
+              downloadAuthenticatedBlob(
+                '/api/reports/exports/auditor-observations.xlsx',
+                'auditor-observations.xlsx'
+              )
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
+          >
+            <Download className="w-3.5 h-3.5" /> Export Observations (.xlsx)
+          </button>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
@@ -679,7 +691,7 @@ export function AuditorView() {
             <h3 id="close-visit-modal-title" className="text-base font-extrabold text-slate-900">
               {t(lang, 'closeVisitOtpBtn')}
             </h3>
-            {SHOW_DEV_OTP && closeOtpHint ? (
+            {closeOtpHint ? (
               <div className="p-2.5 rounded-lg bg-blue-50 border border-blue-200 text-xs mono-code font-bold text-blue-900">
                 Dev Mode Visit Close OTP: {closeOtpHint}
               </div>

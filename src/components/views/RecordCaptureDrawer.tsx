@@ -9,6 +9,9 @@ import {
   FileText,
   History,
   Info,
+  KeyRound,
+  Lock,
+  LockOpen,
   Send,
   ShieldAlert,
   UserCheck,
@@ -53,7 +56,10 @@ export function RecordCaptureDrawer({
   const { user, activeRole, lang, isOnline, refreshOfflineQueue } = usePortal();
   const [detail, setDetail] = useState<any>(null);
   const [tab, setTab] = useState<'CAPTURE' | 'HISTORY' | 'AUDITOR'>('CAPTURE');
-  const responseType = 'COMPLIANT' as const;
+  const [responseType, setResponseType] = useState<'COMPLIANT' | 'NOT_APPLICABLE' | 'NON_COMPLIANT'>('COMPLIANT');
+  const [naReason, setNaReason] = useState('');
+  const [actionPlan, setActionPlan] = useState('');
+  const [targetDate, setTargetDate] = useState('');
   const [fieldResponses, setFieldResponses] = useState<Record<string, any>>({});
   const [pendingPhotos, setPendingPhotos] = useState<Record<string, CapturedPhotoPayload>>({});
   const [uploadedEvidenceIds, setUploadedEvidenceIds] = useState<string[]>([]);
@@ -63,6 +69,10 @@ export function RecordCaptureDrawer({
   const [validationErrors, setValidationErrors] = useState<any[]>([]);
   const [conflictInfo, setConflictInfo] = useState<any>(null);
   const [lightboxEv, setLightboxEv] = useState<any>(null);
+  const [changeReqField, setChangeReqField] = useState<any>(null);
+  const [changeReqProposed, setChangeReqProposed] = useState('');
+  const [changeReqReason, setChangeReqReason] = useState('');
+  const [changeReqSubmitting, setChangeReqSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -72,15 +82,28 @@ export function RecordCaptureDrawer({
       try {
         const res = await apiFetch<any>(`/api/registers/${recordId}`);
         setDetail(res);
+        const prefill = res.prefilledValues || {};
         if (res.draft && res.draft.status !== 'SUBMITTED') {
-          if (res.draft.field_responses) setFieldResponses(res.draft.field_responses);
+          if (res.draft.response_type) setResponseType(res.draft.response_type);
+          if (res.draft.na_reason) setNaReason(res.draft.na_reason);
+          if (res.draft.action_plan) setActionPlan(res.draft.action_plan);
+          if (res.draft.target_date) setTargetDate(String(res.draft.target_date).slice(0, 10));
+          setFieldResponses({ ...prefill, ...(res.draft.field_responses || {}) });
           if (res.draft.status === 'NEEDS_REVIEW') setConflictInfo(res.draft.conflict_details);
         } else if (res.versions && res.versions.length > 0) {
           // SDD 5.3: "Update this item" pre-fills non-evidence values from latest version, NEVER copying evidence
           const latest = res.versions[0];
-          setFieldResponses(
-            buildPrefillNonEvidenceResponses(latest, res.record?.fields_schema || [])
-          );
+          if (latest.response_type) setResponseType(latest.response_type);
+          if (latest.na_reason) setNaReason(latest.na_reason);
+          if (latest.action_plan) setActionPlan(latest.action_plan);
+          if (latest.target_date) setTargetDate(String(latest.target_date).slice(0, 10));
+          setFieldResponses({
+            ...prefill,
+            ...buildPrefillNonEvidenceResponses(latest, res.record?.fields_schema || []),
+            ...(res.lockedFields || {}),
+          });
+        } else {
+          setFieldResponses({ ...prefill, ...(res.lockedFields || {}) });
         }
       } catch (err: any) {
         setErrorMsg(err.message);
@@ -195,6 +218,9 @@ export function RecordCaptureDrawer({
     // Run identical shared RULE-12 validator locally on web before calling server
     const localErrors = validateComplianceDraft({
       responseType,
+      naReason,
+      actionPlan,
+      targetDate,
       fieldResponses,
       fieldsSchema,
     });
@@ -211,6 +237,9 @@ export function RecordCaptureDrawer({
         method: 'POST',
         body: JSON.stringify({
           responseType,
+          naReason,
+          actionPlan,
+          targetDate,
           fieldResponses,
         }),
       }
@@ -231,11 +260,44 @@ export function RecordCaptureDrawer({
       body: JSON.stringify({
         baseVersionLock: rec.version_lock,
         responseType,
+        naReason,
+        actionPlan,
+        targetDate,
         fieldResponses,
       }),
     });
     setValidationErrors(res.validationErrors || []);
     setStatusMsg('Draft saved.');
+  };
+
+  const handleRequestOneTimeChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!changeReqField) return;
+    setErrorMsg('');
+    setStatusMsg('');
+    setChangeReqSubmitting(true);
+    try {
+      await apiFetch(`/api/registers/${rec.id}/field-change-requests`, {
+        method: 'POST',
+        body: JSON.stringify({
+          fieldKey: changeReqField.key,
+          proposedValue: changeReqProposed,
+          reason: changeReqReason,
+        }),
+      });
+      setStatusMsg(
+        `Change request submitted for "${changeReqField.label}" (sent to RO Checker → HO Approver).`
+      );
+      setChangeReqField(null);
+      setChangeReqProposed('');
+      setChangeReqReason('');
+      const refreshed = await apiFetch<any>(`/api/registers/${rec.id}`);
+      setDetail(refreshed);
+    } catch (err: any) {
+      setErrorMsg(err.message);
+    } finally {
+      setChangeReqSubmitting(false);
+    }
   };
 
   const handleSubmit = async (forceResolve = false) => {
@@ -261,6 +323,9 @@ export function RecordCaptureDrawer({
           recordCode: rec.record_code,
           branchId: rec.branch_id,
           responseType,
+          naReason,
+          actionPlan,
+          targetDate,
           fieldResponses,
           expectedVersionLock: rec.version_lock,
           clientCapturedAt: new Date().toISOString(),
@@ -290,6 +355,9 @@ export function RecordCaptureDrawer({
         },
         body: JSON.stringify({
           responseType,
+          naReason: responseType === 'NOT_APPLICABLE' ? naReason : null,
+          actionPlan: responseType === 'NON_COMPLIANT' ? actionPlan : null,
+          targetDate: responseType === 'NON_COMPLIANT' ? targetDate : null,
           fieldResponses,
           evidenceIds: uploadedEvidenceIds,
           expectedVersionLock: rec.version_lock,
@@ -475,7 +543,100 @@ export function RecordCaptureDrawer({
                 </div>
               )}
 
-              {/* Dynamic Parameter Fields (all 19 types) */}
+              {/* PD-11: Compliance Response Type Selector (Compliant / Not Applicable / Non-Compliant) */}
+              <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-3">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                  {lang === 'hi' ? 'अनुपालन प्रतिक्रिया प्रकार (Compliance Response Type)' : 'Compliance Response Type'}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      ['COMPLIANT', 'Compliant', 'अनुपालित'],
+                      ['NOT_APPLICABLE', 'Not Applicable', 'लागू नहीं'],
+                      ['NON_COMPLIANT', 'Non-Compliant', 'गैर-अनुपालित'],
+                    ] as const
+                  ).map(([valOpt, enLabel, hiLabel]) => (
+                    <button
+                      key={valOpt}
+                      type="button"
+                      disabled={!canBranchCapture}
+                      onClick={() => {
+                        setResponseType(valOpt);
+                        clearFieldError('naReason');
+                        clearFieldError('actionPlan');
+                        clearFieldError('targetDate');
+                      }}
+                      className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition ${
+                        responseType === valOpt
+                          ? valOpt === 'COMPLIANT'
+                            ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
+                            : valOpt === 'NOT_APPLICABLE'
+                              ? 'bg-slate-100 border-slate-500 text-slate-900'
+                              : 'bg-rose-50 border-rose-500 text-rose-900'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      } disabled:opacity-60`}
+                    >
+                      {lang === 'hi' ? hiLabel : enLabel}
+                    </button>
+                  ))}
+                </div>
+
+                {responseType === 'NOT_APPLICABLE' && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      {lang === 'hi' ? 'लागू न होने का कारण *' : 'Not Applicable Reason (Mandatory) *'}
+                    </label>
+                    <textarea
+                      rows={2}
+                      disabled={!canBranchCapture}
+                      value={naReason}
+                      onChange={(e) => {
+                        setNaReason(e.target.value);
+                        clearFieldError('naReason');
+                      }}
+                      placeholder="Explain clearly why this compliance parameter does not apply to this branch..."
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs disabled:bg-slate-50"
+                    />
+                  </div>
+                )}
+
+                {responseType === 'NON_COMPLIANT' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-bold text-rose-800 mb-1">
+                        {lang === 'hi' ? 'सुधारात्मक कार्य योजना *' : 'Remediation Action Plan (Mandatory) *'}
+                      </label>
+                      <input
+                        disabled={!canBranchCapture}
+                        value={actionPlan}
+                        onChange={(e) => {
+                          setActionPlan(e.target.value);
+                          clearFieldError('actionPlan');
+                        }}
+                        placeholder="Corrective action & vendor/work order details..."
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs disabled:bg-slate-50"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-rose-800 mb-1">
+                        {lang === 'hi' ? 'लक्ष्य तिथि *' : 'Target Date *'}
+                      </label>
+                      <input
+                        type="date"
+                        disabled={!canBranchCapture}
+                        value={targetDate}
+                        onChange={(e) => {
+                          setTargetDate(e.target.value);
+                          clearFieldError('targetDate');
+                        }}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs disabled:bg-slate-50"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Dynamic Parameter Fields (all 19 types + ONE_TIME prefill/lock/CR) */}
               <div className="space-y-4">
                 <div className="text-xs font-bold uppercase tracking-wider text-slate-600">
                   {t(lang, 'fieldsHeader')}
@@ -484,21 +645,103 @@ export function RecordCaptureDrawer({
                     const val = fieldResponses[f.key];
                     const hasError = validationErrors.some((e) => e.field === f.key);
                     const inputId = `field-${f.key}`;
+                    const isOneTime = (f.captureMode || 'RECURRING') === 'ONE_TIME';
+                    const isLockedByAccept =
+                      isOneTime && detail?.lockedFields && detail.lockedFields[f.key] !== undefined;
+                    const isMasterPrefill =
+                      isOneTime && Boolean(f.prefillSource) && Boolean(detail?.prefilledValues?.[f.key]);
+                    const isUnlockedByCr =
+                      Array.isArray(detail?.unlockedFieldKeys) && detail.unlockedFieldKeys.includes(f.key);
+                    const fieldEditable =
+                      canBranchCapture && (!(isLockedByAccept || isMasterPrefill) || isUnlockedByCr);
+
                     return (
                       <div
                         key={f.key}
-                        className={`p-4 rounded-xl border ${hasError ? 'border-rose-300 bg-rose-50/30' : 'border-slate-200 bg-white'
+                        className={`p-4 rounded-xl border ${hasError ? 'border-rose-300 bg-rose-50/30' : isOneTime ? 'border-indigo-200 bg-indigo-50/15' : 'border-slate-200 bg-white'
                           } space-y-2`}
                       >
-                        <div className="flex items-center justify-between">
-                          <label htmlFor={inputId} className="text-xs font-bold text-slate-800">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label htmlFor={inputId} className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                             {lang === 'hi' && f.labelHi ? f.labelHi : f.label}{' '}
                             {f.required && <span className="text-rose-600">*</span>}
                           </label>
-                          <span className="mono-code text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                            {f.type}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {isOneTime && (
+                              <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">
+                                ONE-TIME
+                              </span>
+                            )}
+                            {isLockedByAccept && !isUnlockedByCr && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-200 text-slate-800 text-[10px] font-bold">
+                                <Lock className="w-3 h-3" /> Locked (Requires Approval to Change)
+                              </span>
+                            )}
+                            {isMasterPrefill && !isLockedByAccept && !isUnlockedByCr && (
+                              <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-bold">
+                                Master Prefill
+                              </span>
+                            )}
+                            {isUnlockedByCr && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                <LockOpen className="w-3 h-3" /> Unlocked (1 Submission)
+                              </span>
+                            )}
+                            {(isLockedByAccept || isMasterPrefill) && !isUnlockedByCr && canBranchCapture && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setChangeReqField(f);
+                                  setChangeReqProposed(val !== undefined && val !== null ? String(val) : '');
+                                  setChangeReqReason('');
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-[10px] font-bold"
+                              >
+                                <KeyRound className="w-3 h-3" /> Request Change
+                              </button>
+                            )}
+                            <span className="mono-code text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                              {f.type}
+                            </span>
+                          </div>
                         </div>
+
+                        {changeReqField?.key === f.key && (
+                          <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 space-y-2 text-xs">
+                            <div className="font-bold text-amber-950">
+                              Request Change to "{f.label}" (Requires RO Recommendation + HO Approval)
+                            </div>
+                            <input
+                              value={changeReqProposed}
+                              onChange={(e) => setChangeReqProposed(e.target.value)}
+                              placeholder="Proposed new value..."
+                              className="w-full px-3 py-1.5 rounded-lg border border-amber-300 bg-white"
+                            />
+                            <input
+                              value={changeReqReason}
+                              onChange={(e) => setChangeReqReason(e.target.value)}
+                              placeholder="Mandatory justification (min 5 characters)..."
+                              className="w-full px-3 py-1.5 rounded-lg border border-amber-300 bg-white"
+                            />
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                disabled={changeReqSubmitting || changeReqReason.trim().length < 5}
+                                onClick={handleRequestOneTimeChange}
+                                className="px-3 py-1.5 rounded-lg bg-amber-700 text-white font-bold disabled:opacity-50"
+                              >
+                                {changeReqSubmitting ? 'Sending...' : 'Submit Change Request'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setChangeReqField(null)}
+                                className="px-3 py-1.5 rounded-lg border border-amber-300 bg-white font-semibold"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        )}
 
                         {f.type === 'PHOTO' && (
                           <div className="space-y-2">
@@ -625,7 +868,7 @@ export function RecordCaptureDrawer({
                                     ? 'https://example.com'
                                     : undefined
                             }
-                            disabled={!canBranchCapture}
+                            disabled={!fieldEditable}
                             value={val ?? ''}
                             onChange={(e) => {
                               setFieldResponses((prev) => ({ ...prev, [f.key]: e.target.value }));

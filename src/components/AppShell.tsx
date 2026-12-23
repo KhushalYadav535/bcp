@@ -50,10 +50,13 @@ export function AppShell({
     user,
     roles,
     activeRole,
+    activeSeat,
+    activeSeatId,
     activeTenant,
     tenants,
     setActiveTenant,
     switchRole,
+    switchSeat,
     lang,
     setLang,
     isOnline,
@@ -217,34 +220,42 @@ export function AppShell({
           </button>
         </div>
 
-        {/* Active Role & Scope Selector */}
+        {/* Active Seat & Role Switcher */}
         <div className="p-4 border-b border-slate-100 bg-slate-50/70 space-y-2">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            {t(lang, 'activeRole')}
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              {lang === 'hi' ? 'सक्रिय सीट व भूमिका' : 'Active Seat & Role'}
+            </span>
+            {activeSeat?.seat_code && (
+              <span className="mono-code text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">
+                {activeSeat.seat_code}
+              </span>
+            )}
           </div>
           <select
-            aria-label="Active Role Switcher"
-            value={activeRole}
+            aria-label="Active Seat & Role Switcher"
+            value={activeSeatId || activeRole}
             onChange={(e) => {
-              switchRole(e.target.value);
-              onSelectTab(e.target.value === 'SUPER_ADMIN' ? 'tenants' : 'dashboard');
+              const chosenId = e.target.value;
+              const bySeat = roles.find((r) => (r.seat_id || r.id) === chosenId);
+              if (bySeat) {
+                switchSeat(chosenId);
+                onSelectTab(bySeat.role === 'SUPER_ADMIN' ? 'tenants' : 'dashboard');
+              } else {
+                switchRole(chosenId);
+                onSelectTab(chosenId === 'SUPER_ADMIN' ? 'tenants' : 'dashboard');
+              }
             }}
             className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800"
           >
-            {uniqueRolesForSelect.map(([roleKey, list]) => {
-              const scopeTags = Array.from(
-                new Set(
-                  list.map(
-                    (r) =>
-                      r.branch_code ||
-                      r.region_code ||
-                      (r.scope_type === 'PLATFORM' ? 'PLATFORM' : 'BANK')
-                  )
-                )
-              ).join(', ');
+            {roles.map((r) => {
+              const seatVal = r.seat_id || r.id || r.role;
+              const scopeTag =
+                r.branch_code || r.region_code || (r.scope_type === 'PLATFORM' ? 'PLATFORM' : 'BANK');
+              const roleTitle = lang === 'hi' ? ROLE_LABELS[r.role]?.hi : ROLE_LABELS[r.role]?.en;
               return (
-                <option key={roleKey} value={roleKey}>
-                  {lang === 'hi' ? ROLE_LABELS[roleKey]?.hi : ROLE_LABELS[roleKey]?.en} ({scopeTags})
+                <option key={seatVal} value={seatVal}>
+                  {roleTitle || r.role} • {r.seat_code || scopeTag}
                 </option>
               );
             })}

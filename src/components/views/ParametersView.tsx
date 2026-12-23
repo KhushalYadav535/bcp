@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, ChevronRight, Download, Eye, FolderOpen, Plus, Send, Trash2, Upload } from 'lucide-react';
-import { apiFetch, API_BASE } from '@/lib/api';
+import { apiFetch, API_BASE, downloadAuthenticatedBlob } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { t } from '@/lib/i18n';
 import { SUPPORTED_FIELD_TYPES } from '@/lib/complianceValidator.mjs';
@@ -184,12 +184,15 @@ export function ParametersView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <a
-            href={`${API_BASE}/api/parameters/export.xlsx?token=${encodeURIComponent(token)}`}
+          <button
+            type="button"
+            onClick={() =>
+              downloadAuthenticatedBlob('/api/parameters/export.xlsx', 'parameter-master.xlsx')
+            }
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
           >
             <Download className="w-3.5 h-3.5" /> {t(lang, 'exportXlsxBtn')}
-          </a>
+          </button>
 
           {canEdit && (
             <>
@@ -303,7 +306,8 @@ export function ParametersView() {
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold text-slate-800 uppercase">
-                {SUPPORTED_FIELD_TYPES.length}-Type Field Builder ({fieldsSchema.length} fields)
+                {SUPPORTED_FIELD_TYPES.length}-Type Field Builder ({fieldsSchema.length}{' '}
+                {fieldsSchema.length === 1 ? 'field' : 'fields'})
               </span>
               <button
                 type="button"
@@ -314,6 +318,8 @@ export function ParametersView() {
                       key: `field_${prev.length + 1}`,
                       label: 'New Field',
                       type: 'TEXT',
+                      captureMode: 'RECURRING',
+                      prefillSource: '',
                       required: true,
                       optionsText: '',
                     },
@@ -327,7 +333,7 @@ export function ParametersView() {
             {fieldsSchema.map((f, idx) => {
               const usesOptions = OPTION_FIELD_TYPES.has(f.type);
               return (
-                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center text-xs">
+                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center text-xs p-2 rounded-lg bg-white border border-slate-200">
                   <input
                     value={f.key}
                     onChange={(e) => {
@@ -346,7 +352,7 @@ export function ParametersView() {
                       setFieldsSchema(next);
                     }}
                     placeholder="Label"
-                    className="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
+                    className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
                   />
                   <select
                     value={f.type}
@@ -355,13 +361,42 @@ export function ParametersView() {
                       next[idx].type = e.target.value;
                       setFieldsSchema(next);
                     }}
-                    className="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold"
+                    className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold"
                   >
                     {SUPPORTED_FIELD_TYPES.map((ft) => (
                       <option key={ft} value={ft}>
                         {FIELD_TYPE_LABELS[ft] || ft}
                       </option>
                     ))}
+                  </select>
+                  <select
+                    value={f.captureMode || 'RECURRING'}
+                    onChange={(e) => {
+                      const next = [...fieldsSchema];
+                      next[idx].captureMode = e.target.value;
+                      setFieldsSchema(next);
+                    }}
+                    className="sm:col-span-2 px-2 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold"
+                    title="Capture frequency mode"
+                  >
+                    <option value="RECURRING">Recurring (Periodic)</option>
+                    <option value="ONE_TIME">One-Time (Locks on RO Accept)</option>
+                  </select>
+                  <select
+                    value={f.prefillSource || ''}
+                    onChange={(e) => {
+                      const next = [...fieldsSchema];
+                      next[idx].prefillSource = e.target.value;
+                      setFieldsSchema(next);
+                    }}
+                    className="sm:col-span-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white"
+                    title="Optional Branch Master prefill source"
+                  >
+                    <option value="">No Prefill</option>
+                    <option value="region.name">Prefill: RO Name</option>
+                    <option value="branch.name">Prefill: Branch Name</option>
+                    <option value="branch.code">Prefill: SOL ID</option>
+                    <option value="branch.address">Prefill: Address</option>
                   </select>
                   <input
                     value={f.optionsText || ''}
@@ -373,10 +408,10 @@ export function ParametersView() {
                     }}
                     placeholder={
                       usesOptions
-                        ? 'Options (comma-separated)'
-                        : 'No options needed'
+                        ? 'Options (comma-sep)'
+                        : 'No options'
                     }
-                    className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white disabled:bg-slate-100 disabled:text-slate-400"
+                    className="sm:col-span-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white disabled:bg-slate-100 disabled:text-slate-400"
                   />
                   <label className="sm:col-span-1 inline-flex items-center justify-center gap-1 font-semibold text-slate-700 cursor-pointer" title="Required field">
                     <input

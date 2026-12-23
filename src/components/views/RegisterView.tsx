@@ -19,7 +19,7 @@ import {
   ShieldAlert,
   WifiOff,
 } from 'lucide-react';
-import { apiFetch, API_BASE } from '@/lib/api';
+import { apiFetch, API_BASE, downloadAuthenticatedBlob } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { t } from '@/lib/i18n';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -335,15 +335,38 @@ export function RegisterView() {
           </div>
         </div>
 
-        <button
-          type="button"
-          disabled={!isOnline || statementLoading || (!selectedBranchId && hierBranches.length === 0 && records.length === 0)}
-          onClick={handleDownloadStatement}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50"
-        >
-          <Download className="w-3.5 h-3.5" />
-          {statementLoading ? (lang === 'hi' ? 'PDF बन रहा है...' : 'Generating PDF...') : t(lang, 'branchStatementPdfBtn')}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={!isOnline}
+            onClick={async () => {
+              const p = new URLSearchParams();
+              if (selectedRegionId) p.set('regionId', selectedRegionId);
+              if (selectedBranchId) p.set('branchId', selectedBranchId);
+              if (categoryFilter) p.set('category', categoryFilter);
+              if (statusFilter) p.set('status', statusFilter);
+              const res = await downloadAuthenticatedBlob(
+                `/api/reports/exports/register.xlsx?${p.toString()}`,
+                'compliance-register.xlsx'
+              );
+              if (res.queued && typeof window !== 'undefined') {
+                window.alert(res.message || 'Large export queued — notification will provide your 24h link.');
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-bold disabled:opacity-50"
+          >
+            <Download className="w-3.5 h-3.5" /> Excel (.xlsx)
+          </button>
+          <button
+            type="button"
+            disabled={!isOnline || statementLoading || (!selectedBranchId && hierBranches.length === 0 && records.length === 0)}
+            onClick={handleDownloadStatement}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50"
+          >
+            <Download className="w-3.5 h-3.5" />
+            {statementLoading ? (lang === 'hi' ? 'PDF बन रहा है...' : 'Generating PDF...') : t(lang, 'branchStatementPdfBtn')}
+          </button>
+        </div>
       </div>
 
       {/* Helpful Role-Aware Navigation Hint Banner */}
