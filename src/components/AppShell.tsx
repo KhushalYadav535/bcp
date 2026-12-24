@@ -54,6 +54,7 @@ export function AppShell({
     activeSeatId,
     activeTenant,
     tenants,
+    auditorBranches,
     setActiveTenant,
     switchRole,
     switchSeat,
@@ -106,7 +107,7 @@ export function AppShell({
       id: 'ro_queue',
       label: t(lang, 'navRoQueue'),
       icon: CheckSquare,
-      rolesAllowed: isSuperAdminWithTenant ? ['RO_CHECKER', 'HO_SUPERVISOR', 'SYSTEM_ADMIN', 'SUPER_ADMIN'] : ['RO_CHECKER', 'HO_SUPERVISOR', 'SYSTEM_ADMIN'],
+      rolesAllowed: isSuperAdminWithTenant ? ['RO_CHECKER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'] : ['RO_CHECKER', 'SYSTEM_ADMIN'],
     },
     {
       id: 'ho_supervision',
@@ -118,7 +119,7 @@ export function AppShell({
       id: 'approvals',
       label: t(lang, 'navApprovals'),
       icon: ShieldCheck,
-      rolesAllowed: isSuperAdminWithTenant ? ['HO_APPROVER', 'HO_SUPERVISOR', 'SYSTEM_ADMIN', 'SUPER_ADMIN'] : ['HO_APPROVER', 'HO_SUPERVISOR', 'SYSTEM_ADMIN'],
+      rolesAllowed: isSuperAdminWithTenant ? ['HO_APPROVER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'] : ['HO_APPROVER', 'SYSTEM_ADMIN'],
     },
     {
       id: 'parameters',
@@ -183,6 +184,9 @@ export function AppShell({
   );
   const scopeSummaryText = (() => {
     if (activeAssignments.length === 0) return '';
+    if (activeRole === 'AUDITOR' && auditorBranches.length > 0) {
+      return auditorBranches.map((b) => `${b.code} (${b.name})`).join(', ');
+    }
     const branchNames = Array.from(
       new Set(activeAssignments.map((a) => a.branch_name).filter(Boolean))
     );

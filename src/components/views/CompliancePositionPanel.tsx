@@ -56,6 +56,7 @@ export function CompliancePositionPanel() {
   const [filters, setFilters] = useState({
     asOfDate: '',
     regionId: '',
+    branchId: '',
     category: '',
     parameterIds: [] as string[],
     status: '',
@@ -66,6 +67,7 @@ export function CompliancePositionPanel() {
   });
   const [showParamPicker, setShowParamPicker] = useState(false);
   const [regions, setRegions] = useState<any[]>([]);
+  const [branches, setBranches] = useState<any[]>([]);
   const [parameters, setParameters] = useState<any[]>([]);
 
   const [rootData, setRootData] = useState<any>(null);
@@ -88,16 +90,14 @@ export function CompliancePositionPanel() {
   const [loading, setLoading] = useState(true);
 
   const loadMasterOptions = useCallback(async () => {
-    try {
-      const [regRes, paramRes] = await Promise.all([
-        apiFetch<any>('/api/admin/regions'),
-        apiFetch<any>('/api/parameters'),
-      ]);
-      setRegions(regRes.regions || []);
-      setParameters(paramRes.parameters || []);
-    } catch {
-      // Branch user may not call some admin lists; handle silently
-    }
+    const [regRes, brRes, paramRes] = await Promise.allSettled([
+      apiFetch<any>('/api/admin/regions'),
+      apiFetch<any>('/api/admin/branches'),
+      apiFetch<any>('/api/parameters'),
+    ]);
+    if (regRes.status === 'fulfilled') setRegions(regRes.value.regions || []);
+    if (brRes.status === 'fulfilled') setBranches(brRes.value.branches || []);
+    if (paramRes.status === 'fulfilled') setParameters(paramRes.value.parameters || []);
   }, []);
 
   useEffect(() => {
@@ -110,6 +110,7 @@ export function CompliancePositionPanel() {
       qs.set('hierarchy', hierarchy);
       if (filters.asOfDate) qs.set('asOfDate', filters.asOfDate);
       if (filters.regionId) qs.set('regionId', filters.regionId);
+      if (filters.branchId) qs.set('branchId', filters.branchId);
       if (filters.category) qs.set('category', filters.category);
       if (filters.parameterIds.length > 0) {
         qs.set('parameterIds', filters.parameterIds.join(','));
@@ -251,10 +252,15 @@ export function CompliancePositionPanel() {
   };
 
   const categories = Array.from(new Set(parameters.map((p) => p.category))).sort();
+  const visibleBranchOptions = filters.regionId
+    ? branches.filter((b) => b.region_id === filters.regionId)
+    : branches;
   const gt = rootData?.totals || {
     total: 0,
     applicable: 0,
     compliant: 0,
+    accepted: 0,
+    acceptedWithObs: 0,
     nonCompliant: 0,
     notApplicable: 0,
     pendingRo: 0,
@@ -353,7 +359,8 @@ export function CompliancePositionPanel() {
             </td>
             {renderMetricCell(ch.metrics.total, undefined, nextParents, ch.label)}
             {renderMetricCell(ch.metrics.applicable, 'applicable', nextParents, ch.label)}
-            {renderMetricCell(ch.metrics.compliant, 'compliant', nextParents, ch.label, 'text-emerald-700')}
+            {renderMetricCell(ch.metrics.accepted ?? ch.metrics.compliant, 'accepted', nextParents, ch.label, 'text-emerald-700')}
+            {renderMetricCell(ch.metrics.acceptedWithObs ?? 0, 'acceptedWithObs', nextParents, ch.label, 'text-teal-700')}
             {renderMetricCell(ch.metrics.nonCompliant, 'nonCompliant', nextParents, ch.label, 'text-rose-700')}
             {renderMetricCell(ch.metrics.notApplicable, 'notApplicable', nextParents, ch.label, 'text-slate-600')}
             {renderMetricCell(ch.metrics.pendingRo, 'pendingRo', nextParents, ch.label, 'text-amber-700')}
@@ -460,7 +467,7 @@ export function CompliancePositionPanel() {
 
           <div className="md:col-span-2">
             <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-              As-On Date
+              {lang === 'hi' ? 'दिनांक तक (As-On Date)' : 'As-On Date'}
             </label>
             <input
               type="date"
@@ -473,14 +480,14 @@ export function CompliancePositionPanel() {
           {regions.length > 0 && activeRole !== 'BRANCH_USER' && (
             <div className="md:col-span-2">
               <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                Regional Office (RO)
+                {lang === 'hi' ? 'क्षेत्रीय कार्यालय (RO)' : 'Regional Office (RO)'}
               </label>
               <select
                 value={filters.regionId}
-                onChange={(e) => setFilters((f) => ({ ...f, regionId: e.target.value }))}
+                onChange={(e) => setFilters((f) => ({ ...f, regionId: e.target.value, branchId: '' }))}
                 className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"
               >
-                <option value="">All Scoped ROs</option>
+                <option value="">{lang === 'hi' ? 'सभी RO' : 'All Scoped ROs'}</option>
                 {regions.map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.name}
@@ -490,16 +497,37 @@ export function CompliancePositionPanel() {
             </div>
           )}
 
+          {visibleBranchOptions.length > 0 && activeRole !== 'BRANCH_USER' && (
+            <div className="md:col-span-2">
+              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                {lang === 'hi' ? 'शाखा (Branch)' : 'Branch'}
+              </label>
+              <select
+                aria-label="Branch Filter"
+                value={filters.branchId}
+                onChange={(e) => setFilters((f) => ({ ...f, branchId: e.target.value }))}
+                className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="">{lang === 'hi' ? 'सभी शाखाएं' : 'All Branches'}</option>
+                {visibleBranchOptions.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.code} • {b.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="md:col-span-2">
             <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-              Category
+              {lang === 'hi' ? 'श्रेणी (Category)' : 'Category'}
             </label>
             <select
               value={filters.category}
               onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value }))}
               className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"
             >
-              <option value="">All Categories</option>
+              <option value="">{lang === 'hi' ? 'सभी श्रेणियां' : 'All Categories'}</option>
               {categories.map((c) => (
                 <option key={c} value={c}>
                   {c}
@@ -510,16 +538,16 @@ export function CompliancePositionPanel() {
 
           <div className="md:col-span-2">
             <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-              Criticality
+              {lang === 'hi' ? 'महत्व (Criticality)' : 'Criticality'}
             </label>
             <select
               value={filters.isCritical}
               onChange={(e) => setFilters((f) => ({ ...f, isCritical: e.target.value }))}
               className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"
             >
-              <option value="">All Parameters</option>
-              <option value="true">Critical Only</option>
-              <option value="false">Non-Critical Only</option>
+              <option value="">{lang === 'hi' ? 'सभी पैरामीटर' : 'All Parameters'}</option>
+              <option value="true">{lang === 'hi' ? 'केवल Critical' : 'Critical Only'}</option>
+              <option value="false">{lang === 'hi' ? 'केवल Non-Critical' : 'Non-Critical Only'}</option>
             </select>
           </div>
         </div>
@@ -533,7 +561,13 @@ export function CompliancePositionPanel() {
             >
               <span className="truncate">
                 {filters.parameterIds.length === 0
-                  ? `All ${parameters.length || 40} Parameters (Multi-Select)`
+                  ? parameters.length > 0
+                    ? lang === 'hi'
+                      ? `सभी ${parameters.length} पैरामीटर (Multi-Select)`
+                      : `All ${parameters.length} Parameters (Multi-Select)`
+                    : lang === 'hi'
+                      ? 'सभी पैरामीटर (Multi-Select)'
+                      : 'All Parameters (Multi-Select)'
                   : `${filters.parameterIds.length} Parameter(s) Selected`}
               </span>
               <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
@@ -640,6 +674,7 @@ export function CompliancePositionPanel() {
                 setFilters({
                   asOfDate: '',
                   regionId: '',
+                  branchId: '',
                   category: '',
                   parameterIds: [],
                   status: '',
@@ -669,16 +704,17 @@ export function CompliancePositionPanel() {
                   </button>
                 </th>
                 {[
-                  { key: 'total', label: 'Total' },
-                  { key: 'applicable', label: 'Applicable' },
-                  { key: 'compliant', label: 'Compliant' },
-                  { key: 'nonCompliant', label: 'Non-Compliant' },
-                  { key: 'notApplicable', label: 'Not Applicable' },
-                  { key: 'pendingRo', label: 'Pending RO' },
-                  { key: 'returned', label: 'Returned' },
-                  { key: 'notCaptured', label: 'Not Captured' },
-                  { key: 'dueRefresh', label: 'Due / Overdue' },
-                  { key: 'pctCompliant', label: '% Compliant' },
+                  { key: 'total', label: lang === 'hi' ? 'कुल' : 'Total' },
+                  { key: 'applicable', label: lang === 'hi' ? 'लागू' : 'Applicable' },
+                  { key: 'accepted', label: lang === 'hi' ? 'स्वीकृत' : 'Accepted' },
+                  { key: 'acceptedWithObs', label: lang === 'hi' ? 'टिप्पणी सहित' : 'Accepted w/ Obs' },
+                  { key: 'nonCompliant', label: lang === 'hi' ? 'गैर-अनुपालित' : 'Non-Compliant' },
+                  { key: 'notApplicable', label: lang === 'hi' ? 'लागू नहीं' : 'Not Applicable' },
+                  { key: 'pendingRo', label: lang === 'hi' ? 'RO लंबित' : 'Pending RO' },
+                  { key: 'returned', label: lang === 'hi' ? 'वापस' : 'Returned' },
+                  { key: 'notCaptured', label: lang === 'hi' ? 'बाकी' : 'Not Captured' },
+                  { key: 'dueRefresh', label: lang === 'hi' ? 'नवीनीकरण' : 'Due / Overdue' },
+                  { key: 'pctCompliant', label: lang === 'hi' ? '% अनुपालन' : '% Compliant' },
                 ].map((col) => (
                   <th key={col.key} className="py-3 px-3 text-right whitespace-nowrap">
                     <button
@@ -695,13 +731,13 @@ export function CompliancePositionPanel() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={11} className="py-10 text-center text-slate-500 animate-pulse">
+                  <td colSpan={12} className="py-10 text-center text-slate-500 animate-pulse">
                     Computing Compliance Position across records...
                   </td>
                 </tr>
               ) : sortedRows.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-10 text-center text-slate-500">
+                  <td colSpan={12} className="py-10 text-center text-slate-500">
                     No matching compliance records found for these filters.
                   </td>
                 </tr>
@@ -777,7 +813,8 @@ export function CompliancePositionPanel() {
                         </td>
                         {renderMetricCell(row.metrics.total, undefined, pParams, row.label)}
                         {renderMetricCell(row.metrics.applicable, 'applicable', pParams, row.label)}
-                        {renderMetricCell(row.metrics.compliant, 'compliant', pParams, row.label, 'text-emerald-700')}
+                        {renderMetricCell(row.metrics.accepted ?? row.metrics.compliant, 'accepted', pParams, row.label, 'text-emerald-700')}
+                        {renderMetricCell(row.metrics.acceptedWithObs ?? 0, 'acceptedWithObs', pParams, row.label, 'text-teal-700')}
                         {renderMetricCell(row.metrics.nonCompliant, 'nonCompliant', pParams, row.label, 'text-rose-700')}
                         {renderMetricCell(row.metrics.notApplicable, 'notApplicable', pParams, row.label, 'text-slate-600')}
                         {renderMetricCell(row.metrics.pendingRo, 'pendingRo', pParams, row.label, 'text-amber-700')}
@@ -810,7 +847,8 @@ export function CompliancePositionPanel() {
                   <td className="py-3 px-3">TOTAL ({sortedRows.length} rows)</td>
                   <td className="py-3 px-3 text-right tabular-nums">{gt.total.toLocaleString('en-IN')}</td>
                   <td className="py-3 px-3 text-right tabular-nums">{gt.applicable.toLocaleString('en-IN')}</td>
-                  <td className="py-3 px-3 text-right tabular-nums text-emerald-800">{gt.compliant.toLocaleString('en-IN')}</td>
+                  <td className="py-3 px-3 text-right tabular-nums text-emerald-800">{(gt.accepted ?? gt.compliant).toLocaleString('en-IN')}</td>
+                  <td className="py-3 px-3 text-right tabular-nums text-teal-800">{(gt.acceptedWithObs ?? 0).toLocaleString('en-IN')}</td>
                   <td className="py-3 px-3 text-right tabular-nums text-rose-800">{gt.nonCompliant.toLocaleString('en-IN')}</td>
                   <td className="py-3 px-3 text-right tabular-nums">{gt.notApplicable.toLocaleString('en-IN')}</td>
                   <td className="py-3 px-3 text-right tabular-nums text-amber-800">{gt.pendingRo.toLocaleString('en-IN')}</td>

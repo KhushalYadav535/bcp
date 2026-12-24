@@ -141,6 +141,14 @@ export function RoQueueView() {
     if (!current) return;
     setError('');
     setFeedback('');
+    if (decisionMode !== 'ACCEPT' && comment.trim().length < 3) {
+      setError(
+        lang === 'hi'
+          ? 'वापस भेजने या टिप्पणी के साथ स्वीकार करने के लिए कम से कम 3 अक्षर का कमेंट अनिवार्य है।'
+          : 'Mandatory comment (min 3 characters) is required when returning or accepting with observation.'
+      );
+      return;
+    }
     try {
       const res = await apiFetch<any>(`/api/review/ro/${current.id}/decide`, {
         method: 'POST',
@@ -839,6 +847,12 @@ export function RoQueueView() {
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
                   />
                 </div>
+
+                {error && (
+                  <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold">
+                    {localizeMessage(error, lang)}
+                  </div>
+                )}
 
                 <div className="flex justify-end">
                   <button

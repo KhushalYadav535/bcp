@@ -93,8 +93,10 @@ export function AdminAuditView() {
   useEffect(() => {
     if (activeRole === 'RO_CHECKER') {
       setSubTab('SEATS');
+    } else if (subTab === 'AUDIT') {
+      loadData();
     }
-  }, [activeRole]);
+  }, [activeRole, subTab, loadData]);
 
   useEffect(() => {
     loadData();

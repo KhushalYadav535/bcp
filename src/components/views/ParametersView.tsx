@@ -397,6 +397,8 @@ export function ParametersView() {
                     <option value="branch.name">Prefill: Branch Name</option>
                     <option value="branch.code">Prefill: SOL ID</option>
                     <option value="branch.address">Prefill: Address</option>
+                    <option value="branch.attributes.ifsc">Prefill: IFSC Code</option>
+                    <option value="branch.attributes.micr">Prefill: MICR Code</option>
                   </select>
                   <input
                     value={f.optionsText || ''}

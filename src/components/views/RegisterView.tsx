@@ -57,6 +57,7 @@ export function RegisterView() {
   const [selectedRegionId, setSelectedRegionId] = useState<string | null>(null);
   const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
+  const [collapsedTableCats, setCollapsedTableCats] = useState<Record<string, boolean>>({});
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [statementLoading, setStatementLoading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -301,9 +302,21 @@ export function RegisterView() {
               className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
             >
               <option value="">{lang === 'hi' ? 'किसे कार्रवाई करनी है (सभी)' : 'Who Needs to Act (All)'}</option>
-              <option value="BRANCH">Branch Action Needed ({summary?.action_branch ?? 0})</option>
-              <option value="RO">RO Check Pending ({summary?.action_ro ?? 0})</option>
-              <option value="HO">HO Escalations ({summary?.action_ho ?? 0})</option>
+              <option value="BRANCH">
+                {lang === 'hi'
+                  ? `शाखा स्तर पर लंबित (बाकी/वापस: ${summary ? summary.action_branch ?? 0 : '…'})`
+                  : `Branch Action Needed (Not Captured / Returned: ${summary ? summary.action_branch ?? 0 : '…'})`}
+              </option>
+              <option value="RO">
+                {lang === 'hi'
+                  ? `RO जांच लंबित (${summary ? summary.action_ro ?? 0 : '…'})`
+                  : `RO Check Pending (${summary ? summary.action_ro ?? 0 : '…'})`}
+              </option>
+              <option value="HO">
+                {lang === 'hi'
+                  ? `HO एस्केलेशन (${summary ? summary.action_ho ?? 0 : '…'})`
+                  : `HO Escalations (${summary ? summary.action_ho ?? 0 : '…'})`}
+              </option>
             </select>
 
             <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
@@ -453,14 +466,16 @@ export function RegisterView() {
             </div>
           );
 
-          // Level 1 (HO/Admin): Server-aggregated RO Cards (all 21 MPGB ROs)
+          // Level 1 (HO/Admin): Server-aggregated RO Cards (all MPGB ROs / Datatrack ROs)
           const activeRoGroup = isHoRole ? hierRegions.find((g) => g.id === selectedRegionId) || null : null;
           if (isHoRole && !selectedBranchId && !activeRoGroup) {
             const q = search.trim().toLowerCase();
             const visibleRos = q
-              ? hierRegions.filter((ro) =>
-                `${ro.code} ${ro.name} ${ro.name_hi || ''}`.toLowerCase().includes(q)
-              )
+              ? hierRegions.filter(
+                  (ro) =>
+                    `${ro.code} ${ro.name} ${ro.name_hi || ''}`.toLowerCase().includes(q) ||
+                    hierBranches.some((b) => b.region_id === ro.id)
+                )
               : hierRegions;
             if (visibleRos.length === 0) {
               return (
@@ -637,9 +652,19 @@ export function RegisterView() {
             );
           }
 
-          const baseRecords = categoryFilter
-            ? records.filter((r) => r.category === categoryFilter)
-            : records;
+          const qLower = search.trim().toLowerCase();
+          const baseRecords = records.filter((r) => {
+            if (categoryFilter && r.category !== categoryFilter) return false;
+            if (
+              qLower &&
+              !`${r.record_code} ${r.branch_code} ${r.branch_name} ${r.parameter_code} ${r.parameter_title} ${r.category}`
+                .toLowerCase()
+                .includes(qLower)
+            ) {
+              return false;
+            }
+            return true;
+          });
 
           if (baseRecords.length === 0) {
             return (
@@ -1055,11 +1080,16 @@ export function RegisterView() {
                   }
 
                   return Array.from(catGroups.values()).map((grp) => {
-                    const isExpanded = expandedCategory === grp.name;
+                    const isExpanded = !collapsedTableCats[grp.name];
                     return (
                       <React.Fragment key={grp.name}>
                         <tr
-                          onClick={() => setExpandedCategory((prev) => (prev === grp.name ? null : grp.name))}
+                          onClick={() =>
+                            setCollapsedTableCats((prev) => ({
+                              ...prev,
+                              [grp.name]: !prev[grp.name],
+                            }))
+                          }
                           className={`border-y border-slate-200 cursor-pointer transition ${isExpanded ? 'bg-blue-50/90' : 'bg-slate-50/90 hover:bg-blue-50/50'
                             }`}
                         >

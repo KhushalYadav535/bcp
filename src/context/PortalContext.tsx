@@ -68,6 +68,7 @@ interface PortalContextType {
   activeSeat: UserRoleInfo | null;
   activeTenant: TenantInfo | null;
   tenants: TenantInfo[];
+  auditorBranches: Array<{ id: string; code: string; name: string }>;
   token: string | null;
   lang: Lang;
   isOnline: boolean;
@@ -85,6 +86,7 @@ interface PortalContextType {
     activeRole: string;
     activeSeatId?: string;
     activeTenant?: TenantInfo | null;
+    auditorBranches?: Array<{ id: string; code: string; name: string }>;
   }) => void;
   switchRole: (role: string) => void;
   switchSeat: (seatId: string) => Promise<void>;
@@ -108,6 +110,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   const [activeSeatId, setActiveSeatId] = useState<string>('');
   const [activeTenant, setActiveTenantState] = useState<TenantInfo | null>(null);
   const [tenants, setTenants] = useState<TenantInfo[]>([]);
+  const [auditorBranches, setAuditorBranches] = useState<Array<{ id: string; code: string; name: string }>>([]);
   const [token, setToken] = useState<string | null>(null);
   const [lang, setLangState] = useState<Lang>('en');
   const [networkOnline, setNetworkOnline] = useState<boolean>(true);
@@ -196,9 +199,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         activeRole: string;
         activeSeatId?: string;
         activeTenant?: TenantInfo | null;
+        auditorBranches?: Array<{ id: string; code: string; name: string }>;
       }>('/api/auth/me');
       setUser(me.user);
       setRoles(me.roles);
+      setAuditorBranches(me.auditorBranches || []);
       const matchedSeat =
         (savedSeatId && me.roles.find((r) => (r.seat_id || r.id) === savedSeatId)) ||
         (savedRole && me.roles.find((r) => r.role === savedRole)) ||
@@ -231,6 +236,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       setActiveSeatId('');
       setActiveTenantState(null);
       setTenants([]);
+      setAuditorBranches([]);
     } finally {
       setLoadingAuth(false);
     }
@@ -266,6 +272,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       activeRole: string;
       activeSeatId?: string;
       activeTenant?: TenantInfo | null;
+      auditorBranches?: Array<{ id: string; code: string; name: string }>;
     }) => {
       const defaultSeatId =
         payload.activeSeatId || payload.roles?.[0]?.seat_id || payload.roles?.[0]?.id || '';
@@ -279,6 +286,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       setToken(payload.token);
       setUser(payload.user);
       setRoles(payload.roles);
+      setAuditorBranches(payload.auditorBranches || []);
       setActiveRole(payload.activeRole);
       setActiveSeatId(defaultSeatId);
       setActiveTenantState(payload.activeTenant || null);
@@ -473,6 +481,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         activeSeat,
         activeTenant,
         tenants,
+        auditorBranches,
         token,
         lang,
         isOnline,

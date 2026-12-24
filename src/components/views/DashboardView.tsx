@@ -138,6 +138,16 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
           />
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            {activeRole === 'BRANCH_USER' && (
+              <button
+                type="button"
+                onClick={() => onNavigate('register')}
+                className="px-4 py-3 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold shadow-sm flex items-center justify-center gap-2 transition cursor-pointer shrink-0"
+              >
+                <ArrowUpRight className="w-4 h-4" />
+                {lang === 'hi' ? 'अनुपालन डेटा भरें' : 'Fill Compliance Data'}
+              </button>
+            )}
             <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
               <label
                 htmlFor="point-in-time-date"

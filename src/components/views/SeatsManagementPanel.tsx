@@ -135,13 +135,13 @@ export function SeatsManagementPanel() {
           reason: transferReason,
         }),
       });
+      await loadAll();
       setMsg(
         `Transfer completed cleanly. Revoked active sessions & flagged offline wipe for ${res.revokedUserIds?.length || 1} person(s).`
       );
       setShowTransfer(false);
       setTransferValidFrom(todayStr);
       setTransferValidTo('');
-      await loadAll();
     } catch (e: any) {
       setErr(e.message);
     }
@@ -324,6 +324,7 @@ export function SeatsManagementPanel() {
             <option value="AUDITOR">AUDITOR</option>
             <option value="HO_SUPERVISOR">HO_SUPERVISOR</option>
             <option value="HO_APPROVER">HO_APPROVER</option>
+            <option value="HO_VIEWER">HO_VIEWER</option>
             <option value="SYSTEM_ADMIN">SYSTEM_ADMIN</option>
           </select>
           <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white cursor-pointer font-semibold">
