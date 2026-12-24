@@ -39,7 +39,10 @@ export function SeatsManagementPanel() {
   const [showTransfer, setShowTransfer] = useState(false);
   const [transferPersonId, setTransferPersonId] = useState('');
   const [transferToSeatId, setTransferToSeatId] = useState('');
+  const todayStr = new Date().toISOString().slice(0, 10);
   const [transferReason, setTransferReason] = useState('Routine staff transfer / rotation');
+  const [transferValidFrom, setTransferValidFrom] = useState(todayStr);
+  const [transferValidTo, setTransferValidTo] = useState('');
   const [vacateExisting, setVacateExisting] = useState(true);
   const [keepExistingSeats, setKeepExistingSeats] = useState(false);
 
@@ -67,6 +70,7 @@ export function SeatsManagementPanel() {
   const [mobChallengeId, setMobChallengeId] = useState('');
   const [mobOtpInput, setMobOtpInput] = useState('');
   const [mobDevHint, setMobDevHint] = useState('');
+  const [mobReason, setMobReason] = useState('New SIM / Official mobile update');
 
   const canProvisionAll = ['SYSTEM_ADMIN', 'HO_SUPERVISOR', 'SUPER_ADMIN'].includes(activeRole);
   const canTransfer = ['SYSTEM_ADMIN', 'HO_SUPERVISOR', 'RO_CHECKER', 'SUPER_ADMIN'].includes(activeRole);
@@ -114,6 +118,11 @@ export function SeatsManagementPanel() {
     setErr('');
     setMsg('');
     try {
+      const validFromIso =
+        transferValidFrom && transferValidFrom !== todayStr
+          ? new Date(`${transferValidFrom}T00:00:00Z`).toISOString()
+          : null;
+      const validToIso = transferValidTo ? new Date(`${transferValidTo}T23:59:59Z`).toISOString() : null;
       const res = await apiFetch<any>('/api/seats/transfer', {
         method: 'POST',
         body: JSON.stringify({
@@ -121,6 +130,8 @@ export function SeatsManagementPanel() {
           toSeatId: transferToSeatId,
           vacateTargetIfOccupied: vacateExisting,
           keepExistingSeats,
+          validFrom: validFromIso,
+          validTo: validToIso,
           reason: transferReason,
         }),
       });
@@ -128,6 +139,8 @@ export function SeatsManagementPanel() {
         `Transfer completed cleanly. Revoked active sessions & flagged offline wipe for ${res.revokedUserIds?.length || 1} person(s).`
       );
       setShowTransfer(false);
+      setTransferValidFrom(todayStr);
+      setTransferValidTo('');
       await loadAll();
     } catch (e: any) {
       setErr(e.message);
@@ -208,6 +221,10 @@ export function SeatsManagementPanel() {
 
   const requestMobileOtp = async () => {
     if (!mobileModalPerson) return;
+    if (mobReason.trim().length < 3) {
+      setErr('Mandatory reason (at least 3 characters) is required for mobile number change.');
+      return;
+    }
     setErr('');
     try {
       const res = await apiFetch<any>('/api/auth/mobile-change/request', {
@@ -215,6 +232,7 @@ export function SeatsManagementPanel() {
         body: JSON.stringify({
           targetUserId: mobileModalPerson.id,
           newPhone: newPhoneInput,
+          reason: mobReason.trim(),
         }),
       });
       setMobChallengeId(res.challengeId);
@@ -488,19 +506,22 @@ export function SeatsManagementPanel() {
                 )}
               </div>
               <div className="flex gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileModalPerson(p);
-                    setNewPhoneInput(p.phone || '');
-                    setMobChallengeId('');
-                    setMobOtpInput('');
-                    setMobDevHint('');
-                  }}
-                  className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold inline-flex items-center gap-1"
-                >
-                  <Smartphone className="w-3 h-3" /> Change Mobile (OTP)
-                </button>
+                {canProvisionAll && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileModalPerson(p);
+                      setNewPhoneInput(p.phone || '');
+                      setMobReason('New SIM / Official mobile update');
+                      setMobChallengeId('');
+                      setMobOtpInput('');
+                      setMobDevHint('');
+                    }}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold inline-flex items-center gap-1"
+                  >
+                    <Smartphone className="w-3 h-3" /> Change Mobile (OTP)
+                  </button>
+                )}
                 {canTransfer && (
                   <button
                     type="button"
@@ -566,6 +587,31 @@ export function SeatsManagementPanel() {
                     </option>
                   ))}
                 </select>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Effective Date (From)</label>
+                  <input
+                    type="date"
+                    required
+                    value={transferValidFrom}
+                    onChange={(e) => setTransferValidFrom(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                  />
+                  <p className="text-[10px] text-slate-500 mt-0.5">
+                    Today = active immediately; future date schedules activation while revoking old seat now.
+                  </p>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">End Date (Optional • Temporary Relief)</label>
+                  <input
+                    type="date"
+                    min={transferValidFrom || todayStr}
+                    value={transferValidTo}
+                    onChange={(e) => setTransferValidTo(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                  />
+                </div>
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Transfer Reason / Office Order</label>
@@ -680,14 +726,34 @@ export function SeatsManagementPanel() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <input
-              value={newPhoneInput}
-              onChange={(e) => setNewPhoneInput(e.target.value)}
-              placeholder="New mobile number"
-              className="w-full px-3 py-2 rounded-xl border border-slate-200"
-            />
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">New Mobile Number</label>
+              <input
+                value={newPhoneInput}
+                onChange={(e) => setNewPhoneInput(e.target.value)}
+                placeholder="New mobile number (+91-...)"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Reason for Change *</label>
+              <input
+                required
+                minLength={3}
+                disabled={Boolean(mobChallengeId)}
+                value={mobReason}
+                onChange={(e) => setMobReason(e.target.value)}
+                placeholder="e.g. New SIM issued / Lost device / HR update"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 disabled:bg-slate-50"
+              />
+            </div>
             {!mobChallengeId ? (
-              <button type="button" onClick={requestMobileOtp} className="w-full py-2.5 rounded-xl bg-blue-700 text-white font-bold">
+              <button
+                type="button"
+                disabled={mobReason.trim().length < 3 || newPhoneInput.trim().length < 8}
+                onClick={requestMobileOtp}
+                className="w-full py-2.5 rounded-xl bg-blue-700 text-white font-bold disabled:opacity-40"
+              >
                 Send Verification OTP
               </button>
             ) : (

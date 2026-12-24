@@ -140,9 +140,16 @@ export function AppShell({
     },
     {
       id: 'admin',
-      label: t(lang, 'navAdmin'),
+      label:
+        activeRole === 'RO_CHECKER'
+          ? lang === 'hi'
+            ? 'सीट व ट्रांसफर'
+            : 'Seats & Transfers'
+          : t(lang, 'navAdmin'),
       icon: Users,
-      rolesAllowed: isSuperAdminWithTenant ? ['SYSTEM_ADMIN', 'HO_SUPERVISOR', 'HO_APPROVER', 'HO_VIEWER', 'SUPER_ADMIN'] : ['SYSTEM_ADMIN', 'HO_SUPERVISOR', 'HO_APPROVER', 'HO_VIEWER'],
+      rolesAllowed: isSuperAdminWithTenant
+        ? ['SYSTEM_ADMIN', 'HO_SUPERVISOR', 'HO_APPROVER', 'HO_VIEWER', 'RO_CHECKER', 'SUPER_ADMIN']
+        : ['SYSTEM_ADMIN', 'HO_SUPERVISOR', 'HO_APPROVER', 'HO_VIEWER', 'RO_CHECKER'],
     },
     { id: 'notifications', label: t(lang, 'navNotifications'), icon: Bell },
   ];

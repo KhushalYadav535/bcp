@@ -22,7 +22,7 @@ export function AdminAuditView() {
   const { lang, activeRole } = usePortal();
   const [subTab, setSubTab] = useState<
     'AUDIT' | 'SEATS' | 'USERS' | 'BRANCHES' | 'DEVICES' | 'SETTINGS' | 'EXIT_EXPORTS'
-  >('AUDIT');
+  >(activeRole === 'RO_CHECKER' ? 'SEATS' : 'AUDIT');
   const [logs, setLogs] = useState<any[]>([]);
   const [chainStatus, setChainStatus] = useState<any>(null);
   const [users, setUsers] = useState<any[]>([]);
@@ -45,6 +45,10 @@ export function AdminAuditView() {
   const [verifying, setVerifying] = useState(false);
 
   const loadData = useCallback(async () => {
+    if (activeRole === 'RO_CHECKER') {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const [logsRes, verifyRes, usersRes, regRes, brRes, devRes, setRes, eeRes] = await Promise.all([
@@ -84,7 +88,13 @@ export function AdminAuditView() {
     } finally {
       setLoading(false);
     }
-  }, [settingsJson]);
+  }, [settingsJson, activeRole]);
+
+  useEffect(() => {
+    if (activeRole === 'RO_CHECKER') {
+      setSubTab('SEATS');
+    }
+  }, [activeRole]);
 
   useEffect(() => {
     loadData();
@@ -338,16 +348,17 @@ export function AdminAuditView() {
 
       {/* Sub Tabs */}
       <div className="flex flex-wrap items-center gap-2">
-        {(
-          [
-            ['AUDIT', t(lang, 'auditTabLabel')],
-            ['SEATS', lang === 'hi' ? 'सीटें, अधिकारी व ट्रांसफर' : 'Seats, Persons & Transfer'],
-            ['USERS', t(lang, 'usersTabLabel')],
-            ['BRANCHES', t(lang, 'branchesTabLabel')],
-            ['DEVICES', t(lang, 'devicesTabLabel')],
-            ['SETTINGS', t(lang, 'settingsTabLabel')],
-            ['EXIT_EXPORTS', t(lang, 'exitExportsTabLabel')],
-          ] as const
+        {(activeRole === 'RO_CHECKER'
+          ? ([['SEATS', lang === 'hi' ? 'सीटें, अधिकारी व ट्रांसफर' : 'Seats, Persons & Transfer']] as const)
+          : ([
+              ['AUDIT', t(lang, 'auditTabLabel')],
+              ['SEATS', lang === 'hi' ? 'सीटें, अधिकारी व ट्रांसफर' : 'Seats, Persons & Transfer'],
+              ['USERS', t(lang, 'usersTabLabel')],
+              ['BRANCHES', t(lang, 'branchesTabLabel')],
+              ['DEVICES', t(lang, 'devicesTabLabel')],
+              ['SETTINGS', t(lang, 'settingsTabLabel')],
+              ['EXIT_EXPORTS', t(lang, 'exitExportsTabLabel')],
+            ] as const)
         ).map(([id, label]) => (
           <button
             key={id}
@@ -462,6 +473,11 @@ export function AdminAuditView() {
                       <td className="py-2.5 px-4">
                         <span className="font-semibold text-slate-800">{l.actor_name || 'SYSTEM'}</span>
                         <span className="text-slate-600 ml-1">({l.actor_role || 'JOB'})</span>
+                        {l.actor_seat_code && (
+                          <span className="ml-1.5 mono-code text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 font-bold">
+                            {l.actor_seat_code}
+                          </span>
+                        )}
                       </td>
                       <td className="py-2.5 px-4">
                         <span className="mono-code font-bold text-blue-800">{l.action}</span>{' '}

@@ -1160,7 +1160,17 @@ export function RecordCaptureDrawer({
                           </span>
                         </div>
                         <div className="text-xs text-slate-600">
-                          Submitted by <strong>{v.submitted_by_name}</strong> ({v.submission_source})
+                          Submitted by{' '}
+                          <strong>
+                            {v.submitted_by_name}
+                            {v.submitted_by_code ? ` (${v.submitted_by_code})` : ''}
+                          </strong>
+                          {v.submitted_by_seat_code && (
+                            <span className="ml-1.5 mono-code text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 font-bold">
+                              {v.submitted_by_seat_code}
+                            </span>
+                          )}{' '}
+                          • ({v.submission_source})
                         </div>
                         {vEv.length > 0 && (
                           <div className="flex flex-wrap gap-2 pt-1">
@@ -1245,7 +1255,14 @@ export function RecordCaptureDrawer({
                         </span>
                       </div>
                       <div className="text-slate-600">
-                        By {d.actor_name} ({d.actor_role}) {d.reason_code ? `• ${d.reason_code}` : ''}
+                        By {d.actor_name}
+                        {d.actor_code ? ` (${d.actor_code})` : ''} • {d.actor_role}
+                        {d.actor_seat_code && (
+                          <span className="ml-1.5 mono-code text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 font-bold">
+                            {d.actor_seat_code}
+                          </span>
+                        )}{' '}
+                        {d.reason_code ? `• ${d.reason_code}` : ''}
                       </div>
                       {d.comment && <div className="text-slate-800 pt-0.5">{d.comment}</div>}
                     </div>

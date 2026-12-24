@@ -36,7 +36,7 @@ const TAB_ALLOWED_ROLES: Partial<Record<NavTab, string[]>> = {
   parameters: ['HO_SUPERVISOR', 'HO_APPROVER', 'HO_VIEWER', 'SYSTEM_ADMIN'],
   auditor: ['AUDITOR', 'HO_SUPERVISOR', 'HO_VIEWER', 'BRANCH_USER', 'RO_CHECKER', 'SYSTEM_ADMIN'],
   reports: TENANT_TAB_ROLES,
-  admin: ['SYSTEM_ADMIN', 'HO_SUPERVISOR', 'HO_APPROVER', 'HO_VIEWER'],
+  admin: ['SYSTEM_ADMIN', 'HO_SUPERVISOR', 'HO_APPROVER', 'HO_VIEWER', 'RO_CHECKER'],
 };
 
 export default function HomePage() {

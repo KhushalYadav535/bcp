@@ -43,6 +43,8 @@ export function RoQueueView() {
   const [queueMode, setQueueMode] = useState<'CARDS' | 'LIST'>('CARDS');
   const [showChangeReqs, setShowChangeReqs] = useState(false);
   const [vacantSeatsCount, setVacantSeatsCount] = useState(0);
+  const [vacantSeatsList, setVacantSeatsList] = useState<any[]>([]);
+  const [showVacantDetails, setShowVacantDetails] = useState(false);
   const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [decisionMode, setDecisionMode] = useState<'ACCEPT' | 'ACCEPT_WITH_OBSERVATION' | 'RETURN'>('ACCEPT');
@@ -58,8 +60,11 @@ export function RoQueueView() {
     try {
       const res = await apiFetch<{ queue: any[] }>('/api/review/ro-queue');
       setQueue(res.queue || []);
-      apiFetch<{ vacantCount: number }>('/api/seats/vacancy-alerts')
-        .then((v) => setVacantSeatsCount(v.vacantCount || 0))
+      apiFetch<{ vacantCount: number; vacantSeats?: any[] }>('/api/seats/vacancy-alerts')
+        .then((v) => {
+          setVacantSeatsCount(v.vacantCount || 0);
+          setVacantSeatsList(v.vacantSeats || []);
+        })
         .catch(() => { });
       if (res.queue?.length > 0) {
         setSelectedId((prev) =>
@@ -161,12 +166,46 @@ export function RoQueueView() {
   return (
     <div className="space-y-5">
       {vacantSeatsCount > 0 && (
-        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center justify-between gap-2">
-          <span>
-            {lang === 'hi'
-              ? `चेतावनी: इस क्षेत्रीय कार्यालय में ${vacantSeatsCount} सीट(सीटें) रिक्त हैं।`
-              : `Seat Vacancy Alert: ${vacantSeatsCount} operational seat(s) in your scope currently have no active holder assigned.`}
-          </span>
+        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+            <span>
+              {lang === 'hi'
+                ? `चेतावनी: इस क्षेत्रीय कार्यालय में ${vacantSeatsCount} सीट(सीटें) रिक्त हैं।`
+                : `Seat Vacancy Alert: ${vacantSeatsCount} operational seat(s) in your scope currently have no active holder assigned.`}
+            </span>
+            {vacantSeatsList.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowVacantDetails((v) => !v)}
+                className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-bold"
+              >
+                {showVacantDetails
+                  ? lang === 'hi'
+                    ? 'सूची छिपाएँ'
+                    : 'Hide Vacant List'
+                  : lang === 'hi'
+                    ? 'रिक्त सीटें देखें'
+                    : 'View Vacant Branches'}
+              </button>
+            )}
+          </div>
+          {showVacantDetails && vacantSeatsList.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1 border-t border-amber-200/80">
+              {vacantSeatsList.slice(0, 24).map((vs: any) => (
+                <span
+                  key={vs.id}
+                  className="mono-code text-[11px] px-2 py-0.5 rounded bg-white border border-amber-200 text-amber-900"
+                >
+                  {vs.seat_code} {vs.branch_name ? `(${vs.branch_name})` : ''}
+                </span>
+              ))}
+              {vacantSeatsList.length > 24 && (
+                <span className="text-[11px] font-semibold text-amber-800 px-1 py-0.5">
+                  +{vacantSeatsList.length - 24} more (open Seats & Transfers tab)
+                </span>
+              )}
+            </div>
+          )}
         </div>
       )}
       {feedback && (
