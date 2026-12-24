@@ -17,8 +17,7 @@ import { COVERAGE_STATUS_LABELS, SEVERITY_LABELS, t } from '@/lib/i18n';
 import { CameraCaptureModal, CapturedPhotoPayload } from '@/components/CameraCaptureModal';
 import { getOfflineCache, setOfflineCache } from '@/lib/offlineStore';
 
-const SHOW_DEV_OTP =
-  process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_SHOW_DEV_OTP === 'true';
+const SHOW_DEV_OTP = process.env.NEXT_PUBLIC_SHOW_DEV_OTP !== 'false';
 
 export function AuditorView() {
   const { user, activeRole, lang, isOnline } = usePortal();

@@ -6,8 +6,7 @@ import { apiFetch } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { localizeMessage, t } from '@/lib/i18n';
 
-const SHOW_DEV_OTP =
-  process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_SHOW_DEV_OTP === 'true';
+const SHOW_DEV_OTP = process.env.NEXT_PUBLIC_SHOW_DEV_OTP !== 'false';
 
 const DEMO_PERSONAS = [
   {
