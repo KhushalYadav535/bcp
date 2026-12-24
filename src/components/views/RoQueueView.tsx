@@ -60,7 +60,7 @@ export function RoQueueView() {
       setQueue(res.queue || []);
       apiFetch<{ vacantCount: number }>('/api/seats/vacancy-alerts')
         .then((v) => setVacantSeatsCount(v.vacantCount || 0))
-        .catch(() => {});
+        .catch(() => { });
       if (res.queue?.length > 0) {
         setSelectedId((prev) =>
           prev && res.queue.some((q) => q.id === prev) ? prev : res.queue[0].id
@@ -197,11 +197,10 @@ export function RoQueueView() {
                 <button
                   type="button"
                   onClick={() => setShowChangeReqs((v) => !v)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold ${
-                    showChangeReqs
-                      ? 'bg-amber-600 text-white border-amber-600'
-                      : 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100'
-                  }`}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold ${showChangeReqs
+                    ? 'bg-amber-600 text-white border-amber-600'
+                    : 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                    }`}
                 >
                   Change Requests
                 </button>
@@ -230,11 +229,10 @@ export function RoQueueView() {
                 <button
                   type="button"
                   onClick={() => setQueueMode('CARDS')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-                    queueMode === 'CARDS'
-                      ? 'bg-blue-700 text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${queueMode === 'CARDS'
+                    ? 'bg-blue-700 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                    }`}
                 >
                   <LayoutGrid className="w-3 h-3" />
                   {lang === 'hi' ? 'कार्ड्स' : 'Branch Cards'}
@@ -242,11 +240,10 @@ export function RoQueueView() {
                 <button
                   type="button"
                   onClick={() => setQueueMode('LIST')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-                    queueMode === 'LIST'
-                      ? 'bg-blue-700 text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${queueMode === 'LIST'
+                    ? 'bg-blue-700 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                    }`}
                 >
                   <List className="w-3 h-3" />
                   {lang === 'hi' ? 'सभी सूची' : 'All Items'}
@@ -437,11 +434,10 @@ export function RoQueueView() {
                     <button
                       type="button"
                       onClick={() => setSelectedCategory(null)}
-                      className={`px-2 py-1 rounded-lg font-bold ${
-                        activeCat
-                          ? 'bg-white border border-teal-200 text-teal-800 hover:bg-teal-50'
-                          : 'bg-teal-700 text-white'
-                      }`}
+                      className={`px-2 py-1 rounded-lg font-bold ${activeCat
+                        ? 'bg-white border border-teal-200 text-teal-800 hover:bg-teal-50'
+                        : 'bg-teal-700 text-white'
+                        }`}
                     >
                       {activeBranch.code}
                     </button>
@@ -464,11 +460,10 @@ export function RoQueueView() {
                             setSelectedBranchId(br.id);
                             setSelectedCategory(null);
                           }}
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            br.id === activeBranch.id
-                              ? 'bg-teal-700 text-white'
-                              : 'bg-white border border-blue-200 text-slate-700'
-                          }`}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${br.id === activeBranch.id
+                            ? 'bg-teal-700 text-white'
+                            : 'bg-white border border-blue-200 text-slate-700'
+                            }`}
                         >
                           {br.code} ({br.items.length})
                         </button>
@@ -546,11 +541,10 @@ export function RoQueueView() {
                       <div
                         key={q.id}
                         onClick={() => setSelectedId(q.id)}
-                        className={`p-3.5 rounded-xl border transition cursor-pointer flex items-start gap-2.5 ${
-                          active
-                            ? 'bg-blue-50/90 border-blue-500 shadow-xs'
-                            : 'bg-white border-slate-200 hover:border-blue-300'
-                        }`}
+                        className={`p-3.5 rounded-xl border transition cursor-pointer flex items-start gap-2.5 ${active
+                          ? 'bg-blue-50/90 border-blue-500 shadow-xs'
+                          : 'bg-white border-slate-200 hover:border-blue-300'
+                          }`}
                       >
                         <input
                           type="checkbox"

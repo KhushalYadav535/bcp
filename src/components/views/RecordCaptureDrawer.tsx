@@ -71,7 +71,9 @@ export function RecordCaptureDrawer({
   const [lightboxEv, setLightboxEv] = useState<any>(null);
   const [changeReqField, setChangeReqField] = useState<any>(null);
   const [changeReqProposed, setChangeReqProposed] = useState('');
+  const [changeReqCategory, setChangeReqCategory] = useState('Branch renamed');
   const [changeReqReason, setChangeReqReason] = useState('');
+  const [changeReqDocFile, setChangeReqDocFile] = useState<File | null>(null);
   const [changeReqSubmitting, setChangeReqSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -273,16 +275,45 @@ export function RecordCaptureDrawer({
   const handleRequestOneTimeChange = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!changeReqField) return;
+    const finalReason = changeReqCategory
+      ? changeReqReason.trim()
+        ? `${changeReqCategory}: ${changeReqReason.trim()}`
+        : changeReqCategory
+      : changeReqReason.trim();
+    if (finalReason.length < 5) {
+      setErrorMsg('Change justification must be at least 5 characters.');
+      return;
+    }
     setErrorMsg('');
     setStatusMsg('');
     setChangeReqSubmitting(true);
     try {
+      let supportingEvidenceId: string | undefined;
+      if (changeReqDocFile) {
+        const bytes = new Uint8Array(await changeReqDocFile.arrayBuffer());
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+        const fileBase64 = btoa(binary);
+        const upRes = await apiFetch<any>('/api/evidence/upload', {
+          method: 'POST',
+          body: JSON.stringify({
+            branchId: rec.branch_id,
+            recordId: rec.id,
+            fileName: changeReqDocFile.name,
+            mimeType: changeReqDocFile.type || 'application/pdf',
+            fileBase64,
+          }),
+        });
+        supportingEvidenceId = upRes.evidence?.id;
+      }
+
       await apiFetch(`/api/registers/${rec.id}/field-change-requests`, {
         method: 'POST',
         body: JSON.stringify({
           fieldKey: changeReqField.key,
           proposedValue: changeReqProposed,
-          reason: changeReqReason,
+          reason: finalReason,
+          supportingEvidenceId: supportingEvidenceId || null,
         }),
       });
       setStatusMsg(
@@ -291,6 +322,7 @@ export function RecordCaptureDrawer({
       setChangeReqField(null);
       setChangeReqProposed('');
       setChangeReqReason('');
+      setChangeReqDocFile(null);
       const refreshed = await apiFetch<any>(`/api/registers/${rec.id}`);
       setDetail(refreshed);
     } catch (err: any) {
@@ -717,16 +749,41 @@ export function RecordCaptureDrawer({
                               placeholder="Proposed new value..."
                               className="w-full px-3 py-1.5 rounded-lg border border-amber-300 bg-white"
                             />
+                            <select
+                              aria-label="Reason Category"
+                              value={changeReqCategory}
+                              onChange={(e) => setChangeReqCategory(e.target.value)}
+                              className="w-full px-3 py-1.5 rounded-lg border border-amber-300 bg-white font-semibold"
+                            >
+                              <option value="Branch renamed">Branch renamed</option>
+                              <option value="Branch relocated">Branch relocated</option>
+                              <option value="Merger or code change">Merger or code change</option>
+                              <option value="Data entry error">Data entry error</option>
+                              <option value="Other">Other</option>
+                            </select>
                             <input
                               value={changeReqReason}
                               onChange={(e) => setChangeReqReason(e.target.value)}
-                              placeholder="Mandatory justification (min 5 characters)..."
+                              placeholder="Additional justification details (optional if category covers it)..."
                               className="w-full px-3 py-1.5 rounded-lg border border-amber-300 bg-white"
                             />
+                            <div className="flex flex-wrap items-center gap-2">
+                              <label className="text-[11px] font-bold text-amber-900 cursor-pointer px-2.5 py-1 rounded-lg border border-amber-300 bg-white hover:bg-amber-100">
+                                {changeReqDocFile
+                                  ? `✓ ${changeReqDocFile.name}`
+                                  : 'Attach Supporting Document (Optional)'}
+                                <input
+                                  type="file"
+                                  accept=".pdf,image/*"
+                                  className="hidden"
+                                  onChange={(e) => setChangeReqDocFile(e.target.files?.[0] || null)}
+                                />
+                              </label>
+                            </div>
                             <div className="flex gap-2">
                               <button
                                 type="button"
-                                disabled={changeReqSubmitting || changeReqReason.trim().length < 5}
+                                disabled={changeReqSubmitting}
                                 onClick={handleRequestOneTimeChange}
                                 className="px-3 py-1.5 rounded-lg bg-amber-700 text-white font-bold disabled:opacity-50"
                               >
@@ -1125,6 +1182,52 @@ export function RecordCaptureDrawer({
                   })}
                 </div>
               </div>
+
+              {(detail.changeRequests || []).length > 0 && (
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+                    One-Time Field Change Requests (PD-42)
+                  </h3>
+                  <div className="space-y-2.5">
+                    {detail.changeRequests.map((cr: any) => (
+                      <div key={cr.id} className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/40 text-xs space-y-1">
+                        <div className="flex items-center justify-between font-bold text-slate-900">
+                          <span className="mono-code">{cr.field_key}</span>
+                          <span className="px-2 py-0.5 rounded bg-white border border-amber-300 text-[10px]">
+                            {cr.status}
+                          </span>
+                        </div>
+                        <div className="font-semibold text-slate-900">
+                          {String(cr.current_value ?? '—')} → {String(cr.proposed_value ?? '—')}
+                        </div>
+                        <div className="text-slate-700">
+                          <strong>Reason:</strong> {cr.reason} • By {cr.requested_by_name}
+                        </div>
+                        {cr.ro_comment && (
+                          <div className="text-indigo-800">
+                            <strong>RO ({cr.ro_recommended_by_name}):</strong> {cr.ro_comment}
+                          </div>
+                        )}
+                        {cr.ho_comment && (
+                          <div className="text-emerald-800">
+                            <strong>HO ({cr.ho_decided_by_name}):</strong> {cr.ho_comment}
+                          </div>
+                        )}
+                        {cr.supporting_evidence_signed_url && (
+                          <a
+                            href={`${API_BASE}${cr.supporting_evidence_signed_url}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-block text-blue-700 font-bold hover:underline"
+                          >
+                            View Supporting Doc ({cr.supporting_file_name || 'Attachment'})
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div>
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">

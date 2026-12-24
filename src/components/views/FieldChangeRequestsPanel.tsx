@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, KeyRound, LockOpen, ShieldAlert, XCircle } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import { CheckCircle2, Download, ExternalLink, KeyRound, LockOpen, ShieldAlert, XCircle } from 'lucide-react';
+import { apiFetch, API_BASE, downloadAuthenticatedBlob } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 
 export function FieldChangeRequestsPanel() {
@@ -88,6 +88,15 @@ export function FieldChangeRequestsPanel() {
             Two-officer dual control: Branch Requests → RO Recommends → HO Approves (Unlocks 1 submission)
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() =>
+            downloadAuthenticatedBlob('/api/reports/exports/field-change-requests.xlsx', 'field-change-requests.xlsx')
+          }
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800"
+        >
+          <Download className="w-3.5 h-3.5" /> Download Excel (.xlsx)
+        </button>
       </div>
 
       {msg && (
@@ -160,12 +169,24 @@ export function FieldChangeRequestsPanel() {
                   </div>
                 </div>
 
-                <div className="text-[11px] text-slate-700">
-                  <strong>Reason:</strong> {r.reason} —{' '}
-                  <span className="text-slate-500">
-                    Requested by {r.requested_by_name}
-                    {r.requested_by_seat_code ? ` (${r.requested_by_seat_code})` : ''}
+                <div className="text-[11px] text-slate-700 flex flex-wrap items-center gap-2">
+                  <span>
+                    <strong>Reason:</strong> {r.reason} —{' '}
+                    <span className="text-slate-500">
+                      Requested by {r.requested_by_name}
+                      {r.requested_by_seat_code ? ` (${r.requested_by_seat_code})` : ''}
+                    </span>
                   </span>
+                  {r.supporting_evidence_signed_url && (
+                    <a
+                      href={`${API_BASE}${r.supporting_evidence_signed_url}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700 font-bold hover:underline"
+                    >
+                      <ExternalLink className="w-3 h-3" /> {r.supporting_file_name || 'Supporting Doc'}
+                    </a>
+                  )}
                 </div>
 
                 {r.ro_comment && (

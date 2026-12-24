@@ -658,11 +658,10 @@ export function ParametersView() {
                           key={g.name}
                           type="button"
                           onClick={() => handleSelectCat(g.name)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-                            g.name === selectedGroup.name
-                              ? 'bg-blue-700 text-white'
-                              : 'bg-white/90 text-slate-700 border border-blue-200 hover:bg-blue-100/60'
-                          }`}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${g.name === selectedGroup.name
+                            ? 'bg-blue-700 text-white'
+                            : 'bg-white/90 text-slate-700 border border-blue-200 hover:bg-blue-100/60'
+                            }`}
                         >
                           {lang === 'hi' && g.nameHi ? g.nameHi : g.name} ({g.items.length})
                         </button>
@@ -716,13 +715,12 @@ export function ParametersView() {
                               <div>
                                 <span className="mono-code font-bold">v{v.version_number}</span>{' '}
                                 <span
-                                  className={`ml-1.5 px-2 py-0.5 rounded text-[10px] font-bold ${
-                                    v.status === 'ACTIVE'
-                                      ? 'bg-emerald-100 text-emerald-800'
-                                      : v.status === 'PENDING_APPROVAL'
-                                        ? 'bg-amber-100 text-amber-800'
-                                        : 'bg-slate-200 text-slate-700'
-                                  }`}
+                                  className={`ml-1.5 px-2 py-0.5 rounded text-[10px] font-bold ${v.status === 'ACTIVE'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : v.status === 'PENDING_APPROVAL'
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : 'bg-slate-200 text-slate-700'
+                                    }`}
                                 >
                                   {v.status}
                                 </span>

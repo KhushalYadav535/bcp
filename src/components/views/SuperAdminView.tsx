@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Building2,
   CheckCircle2,
+  Download,
   Layers,
   PauseCircle,
   Pencil,
@@ -14,7 +15,7 @@ import {
   ArrowRight,
   RefreshCw,
 } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, downloadAuthenticatedBlob } from '@/lib/api';
 import { TenantInfo, usePortal } from '@/context/PortalContext';
 import { localizeMessage, t } from '@/lib/i18n';
 import { NavTab } from '@/components/AppShell';
@@ -216,6 +217,13 @@ export function SuperAdminView({ onNavigate }: { onNavigate: (tab: NavTab) => vo
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => downloadAuthenticatedBlob('/api/reports/exports/tenants.xlsx', 'platform-tenants.xlsx')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
+          >
+            <Download className="w-3.5 h-3.5" /> Excel (.xlsx)
+          </button>
           <button
             type="button"
             onClick={loadData}

@@ -310,11 +310,10 @@ export function RegisterView() {
               <button
                 type="button"
                 onClick={() => setViewMode('CARDS')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                  viewMode === 'CARDS'
-                    ? 'bg-white text-blue-800 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${viewMode === 'CARDS'
+                  ? 'bg-white text-blue-800 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
                 {lang === 'hi' ? 'कार्ड्स' : 'Cards'}
@@ -322,11 +321,10 @@ export function RegisterView() {
               <button
                 type="button"
                 onClick={() => setViewMode('TABLE')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                  viewMode === 'TABLE'
-                    ? 'bg-white text-blue-800 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${viewMode === 'TABLE'
+                  ? 'bg-white text-blue-800 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 <List className="w-3.5 h-3.5" />
                 {lang === 'hi' ? 'सूची' : 'Table'}
@@ -461,8 +459,8 @@ export function RegisterView() {
             const q = search.trim().toLowerCase();
             const visibleRos = q
               ? hierRegions.filter((ro) =>
-                  `${ro.code} ${ro.name} ${ro.name_hi || ''}`.toLowerCase().includes(q)
-                )
+                `${ro.code} ${ro.name} ${ro.name_hi || ''}`.toLowerCase().includes(q)
+              )
               : hierRegions;
             if (visibleRos.length === 0) {
               return (
@@ -559,11 +557,10 @@ export function RegisterView() {
                           key={ro.id}
                           type="button"
                           onClick={() => handleSelectRegion(ro.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-                            ro.id === activeRoGroup?.id
-                              ? 'bg-indigo-700 text-white'
-                              : 'bg-white/90 text-slate-700 border border-indigo-200 hover:bg-indigo-100/60'
-                          }`}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${ro.id === activeRoGroup?.id
+                            ? 'bg-indigo-700 text-white'
+                            : 'bg-white/90 text-slate-700 border border-indigo-200 hover:bg-indigo-100/60'
+                            }`}
                         >
                           {ro.code.replace(/^RO-/, '')} ({ro.branchCount})
                         </button>
@@ -730,11 +727,10 @@ export function RegisterView() {
                       <button
                         type="button"
                         onClick={() => handleSelectCategory(null)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-extrabold ${
-                          selectedCatGroup
-                            ? 'bg-white hover:bg-teal-50 border border-teal-200 text-teal-800'
-                            : 'bg-teal-700 text-white'
-                        }`}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-extrabold ${selectedCatGroup
+                          ? 'bg-white hover:bg-teal-50 border border-teal-200 text-teal-800'
+                          : 'bg-teal-700 text-white'
+                          }`}
                       >
                         {activeBranchMeta.code} •{' '}
                         {lang === 'hi' && activeBranchMeta.name_hi
@@ -774,11 +770,10 @@ export function RegisterView() {
                         key={g.name}
                         type="button"
                         onClick={() => handleSelectCategory(g.name)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-                          g.name === selectedCatGroup.name
-                            ? 'bg-blue-700 text-white'
-                            : 'bg-white/90 text-slate-700 border border-blue-200 hover:bg-blue-100/60'
-                        }`}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${g.name === selectedCatGroup.name
+                          ? 'bg-blue-700 text-white'
+                          : 'bg-white/90 text-slate-700 border border-blue-200 hover:bg-blue-100/60'
+                          }`}
                       >
                         {lang === 'hi' && g.nameHi ? g.nameHi : g.name} ({g.items.length})
                       </button>
@@ -1065,9 +1060,8 @@ export function RegisterView() {
                       <React.Fragment key={grp.name}>
                         <tr
                           onClick={() => setExpandedCategory((prev) => (prev === grp.name ? null : grp.name))}
-                          className={`border-y border-slate-200 cursor-pointer transition ${
-                            isExpanded ? 'bg-blue-50/90' : 'bg-slate-50/90 hover:bg-blue-50/50'
-                          }`}
+                          className={`border-y border-slate-200 cursor-pointer transition ${isExpanded ? 'bg-blue-50/90' : 'bg-slate-50/90 hover:bg-blue-50/50'
+                            }`}
                         >
                           <td colSpan={6} className="py-3 px-5">
                             <div className="flex items-center justify-between gap-2">

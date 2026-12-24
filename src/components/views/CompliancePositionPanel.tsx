@@ -57,11 +57,14 @@ export function CompliancePositionPanel() {
     asOfDate: '',
     regionId: '',
     category: '',
-    parameterId: '',
+    parameterIds: [] as string[],
+    status: '',
+    onlyPending: false,
     isCritical: '',
     branchCategory: '',
     search: '',
   });
+  const [showParamPicker, setShowParamPicker] = useState(false);
   const [regions, setRegions] = useState<any[]>([]);
   const [parameters, setParameters] = useState<any[]>([]);
 
@@ -105,9 +108,17 @@ export function CompliancePositionPanel() {
     (extra: Record<string, string | null | undefined> = {}) => {
       const qs = new URLSearchParams();
       qs.set('hierarchy', hierarchy);
-      Object.entries(filters).forEach(([k, v]) => {
-        if (v !== '' && v !== undefined && v !== null) qs.set(k, String(v));
-      });
+      if (filters.asOfDate) qs.set('asOfDate', filters.asOfDate);
+      if (filters.regionId) qs.set('regionId', filters.regionId);
+      if (filters.category) qs.set('category', filters.category);
+      if (filters.parameterIds.length > 0) {
+        qs.set('parameterIds', filters.parameterIds.join(','));
+      }
+      if (filters.status) qs.set('status', filters.status);
+      if (filters.onlyPending) qs.set('onlyPending', 'true');
+      if (filters.isCritical !== '') qs.set('isCritical', filters.isCritical);
+      if (filters.branchCategory) qs.set('branchCategory', filters.branchCategory);
+      if (filters.search) qs.set('search', filters.search);
       Object.entries(extra).forEach(([k, v]) => {
         if (v !== '' && v !== undefined && v !== null) qs.set(k, String(v));
       });
@@ -249,6 +260,7 @@ export function CompliancePositionPanel() {
     pendingRo: 0,
     returned: 0,
     notCaptured: 0,
+    dueRefresh: 0,
     pctCompliant: 0,
   };
 
@@ -347,6 +359,7 @@ export function CompliancePositionPanel() {
             {renderMetricCell(ch.metrics.pendingRo, 'pendingRo', nextParents, ch.label, 'text-amber-700')}
             {renderMetricCell(ch.metrics.returned, 'returned', nextParents, ch.label, 'text-orange-700')}
             {renderMetricCell(ch.metrics.notCaptured, 'notCaptured', nextParents, ch.label, 'text-slate-600')}
+            {renderMetricCell(ch.metrics.dueRefresh || 0, 'dueRefresh', nextParents, ch.label, 'text-amber-700')}
             <td className="py-2 px-3 text-right font-bold tabular-nums">
               <span
                 className={
@@ -511,23 +524,84 @@ export function CompliancePositionPanel() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs">
-          <div className="sm:col-span-4">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs items-center">
+          <div className="sm:col-span-4 relative">
+            <button
+              type="button"
+              onClick={() => setShowParamPicker((v) => !v)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-left flex items-center justify-between font-medium text-slate-800"
+            >
+              <span className="truncate">
+                {filters.parameterIds.length === 0
+                  ? `All ${parameters.length || 40} Parameters (Multi-Select)`
+                  : `${filters.parameterIds.length} Parameter(s) Selected`}
+              </span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            </button>
+            {showParamPicker && (
+              <div className="absolute left-0 top-10 z-30 w-full max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl p-2 space-y-1">
+                <div className="flex items-center justify-between px-2 py-1 border-b border-slate-100 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setFilters((f) => ({ ...f, parameterIds: [] }))}
+                    className="font-bold text-blue-700 hover:underline"
+                  >
+                    Clear All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowParamPicker(false)}
+                    className="font-bold text-slate-600"
+                  >
+                    Done
+                  </button>
+                </div>
+                {parameters.map((p) => {
+                  const checked = filters.parameterIds.includes(p.id);
+                  return (
+                    <label
+                      key={p.id}
+                      className="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-50 cursor-pointer text-[11px]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) =>
+                          setFilters((f) => ({
+                            ...f,
+                            parameterIds: e.target.checked
+                              ? [...f.parameterIds, p.id]
+                              : f.parameterIds.filter((id) => id !== p.id),
+                          }))
+                        }
+                      />
+                      <span className="mono-code font-bold text-slate-700">{p.code}</span>
+                      <span className="truncate text-slate-700">{p.active_version?.title || p.category}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          <div className="sm:col-span-2">
             <select
-              value={filters.parameterId}
-              onChange={(e) => setFilters((f) => ({ ...f, parameterId: e.target.value }))}
+              aria-label="Status Filter"
+              value={filters.status}
+              onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))}
               className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"
             >
-              <option value="">All 40 Parameters</option>
-              {parameters.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.code} — {p.active_version?.title || p.category}
-                </option>
-              ))}
+              <option value="">All Statuses</option>
+              <option value="NOT_CAPTURED">Not Captured</option>
+              <option value="PENDING_RO_CHECK">Pending RO Check</option>
+              <option value="RETURNED_TO_BRANCH">Returned</option>
+              <option value="REFERRED_TO_RO">Referred to RO</option>
+              <option value="ACCEPTED">Accepted</option>
+              <option value="ACCEPTED_WITH_OBSERVATION">Accepted w/ Obs</option>
             </select>
           </div>
           <div className="sm:col-span-2">
             <select
+              aria-label="Branch Tier"
               value={filters.branchCategory}
               onChange={(e) => setFilters((f) => ({ ...f, branchCategory: e.target.value }))}
               className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"
@@ -539,15 +613,27 @@ export function CompliancePositionPanel() {
               <option value="RURAL">RURAL</option>
             </select>
           </div>
-          <div className="sm:col-span-4">
+          <div className="sm:col-span-2">
             <input
               value={filters.search}
               onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
-              placeholder="Search SOL / Branch / Parameter..."
+              placeholder="Search SOL / Param..."
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
             />
           </div>
-          <div className="sm:col-span-2 flex gap-2">
+          <div className="sm:col-span-2 flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => setFilters((f) => ({ ...f, onlyPending: !f.onlyPending }))}
+              className={`flex-1 px-2.5 py-2 rounded-xl border font-bold text-[11px] transition ${
+                filters.onlyPending
+                  ? 'bg-amber-600 border-amber-700 text-white'
+                  : 'bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100'
+              }`}
+              title="Not Captured + Returned + Pending RO"
+            >
+              Only Pending
+            </button>
             <button
               type="button"
               onClick={() =>
@@ -555,13 +641,15 @@ export function CompliancePositionPanel() {
                   asOfDate: '',
                   regionId: '',
                   category: '',
-                  parameterId: '',
+                  parameterIds: [],
+                  status: '',
+                  onlyPending: false,
                   isCritical: '',
                   branchCategory: '',
                   search: '',
                 })
               }
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 font-semibold text-slate-700 flex items-center justify-center gap-1"
+              className="px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 font-semibold text-slate-700 flex items-center justify-center gap-1"
             >
               <Filter className="w-3.5 h-3.5" /> Reset
             </button>
@@ -589,6 +677,7 @@ export function CompliancePositionPanel() {
                   { key: 'pendingRo', label: 'Pending RO' },
                   { key: 'returned', label: 'Returned' },
                   { key: 'notCaptured', label: 'Not Captured' },
+                  { key: 'dueRefresh', label: 'Due / Overdue' },
                   { key: 'pctCompliant', label: '% Compliant' },
                 ].map((col) => (
                   <th key={col.key} className="py-3 px-3 text-right whitespace-nowrap">
@@ -606,13 +695,13 @@ export function CompliancePositionPanel() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={10} className="py-10 text-center text-slate-500 animate-pulse">
+                  <td colSpan={11} className="py-10 text-center text-slate-500 animate-pulse">
                     Computing Compliance Position across records...
                   </td>
                 </tr>
               ) : sortedRows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-10 text-center text-slate-500">
+                  <td colSpan={11} className="py-10 text-center text-slate-500">
                     No matching compliance records found for these filters.
                   </td>
                 </tr>
@@ -659,6 +748,11 @@ export function CompliancePositionPanel() {
                                 <span className="mono-code text-[11px]">{row.recordCode}</span>
                                 <span>{row.label}</span>
                                 <StatusBadge status={row.lifecycleStatus} lang={lang} />
+                                {typeof row.daysPending === 'number' && row.daysPending > 0 && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                    {row.daysPending}d pending
+                                  </span>
+                                )}
                               </button>
                             ) : (
                               <button
@@ -689,6 +783,7 @@ export function CompliancePositionPanel() {
                         {renderMetricCell(row.metrics.pendingRo, 'pendingRo', pParams, row.label, 'text-amber-700')}
                         {renderMetricCell(row.metrics.returned, 'returned', pParams, row.label, 'text-orange-700')}
                         {renderMetricCell(row.metrics.notCaptured, 'notCaptured', pParams, row.label, 'text-slate-600')}
+                        {renderMetricCell(row.metrics.dueRefresh || 0, 'dueRefresh', pParams, row.label, 'text-amber-700')}
                         <td className="py-2.5 px-3 text-right font-extrabold tabular-nums">
                           <span
                             className={
@@ -721,6 +816,7 @@ export function CompliancePositionPanel() {
                   <td className="py-3 px-3 text-right tabular-nums text-amber-800">{gt.pendingRo.toLocaleString('en-IN')}</td>
                   <td className="py-3 px-3 text-right tabular-nums text-orange-800">{gt.returned.toLocaleString('en-IN')}</td>
                   <td className="py-3 px-3 text-right tabular-nums">{gt.notCaptured.toLocaleString('en-IN')}</td>
+                  <td className="py-3 px-3 text-right tabular-nums text-amber-800">{(gt.dueRefresh || 0).toLocaleString('en-IN')}</td>
                   <td className="py-3 px-3 text-right tabular-nums text-blue-800">
                     {gt.pctCompliant.toFixed(1)}%
                   </td>
@@ -786,6 +882,11 @@ export function CompliancePositionPanel() {
                       </div>
                       <div className="text-xs text-slate-600">
                         {rec.parameter_code} — {rec.parameter_title}
+                        {typeof rec.days_pending === 'number' && rec.days_pending > 0 && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                            {rec.days_pending} day(s) pending
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">

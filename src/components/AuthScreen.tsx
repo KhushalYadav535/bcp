@@ -239,9 +239,8 @@ export function AuthScreen() {
                 setMode('SSO');
                 setChallengeId('');
               }}
-              className={`py-2 rounded-lg text-xs font-bold transition ${
-                mode === 'SSO' ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-700'
-              }`}
+              className={`py-2 rounded-lg text-xs font-bold transition ${mode === 'SSO' ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-700'
+                }`}
             >
               {t(lang, 'ssoTab')}
             </button>
@@ -251,9 +250,8 @@ export function AuthScreen() {
                 setMode('OTP');
                 setChallengeId('');
               }}
-              className={`py-2 rounded-lg text-xs font-bold transition ${
-                mode === 'OTP' ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-700'
-              }`}
+              className={`py-2 rounded-lg text-xs font-bold transition ${mode === 'OTP' ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-700'
+                }`}
             >
               {t(lang, 'otpTab')}
             </button>
@@ -281,11 +279,10 @@ export function AuthScreen() {
                         key={p}
                         type="button"
                         onClick={() => setSsoProtocol(p)}
-                        className={`px-3 py-2 rounded-xl border text-xs font-semibold ${
-                          ssoProtocol === p
-                            ? 'border-blue-600 bg-blue-50 text-blue-800'
-                            : 'border-slate-200 text-slate-600'
-                        }`}
+                        className={`px-3 py-2 rounded-xl border text-xs font-semibold ${ssoProtocol === p
+                          ? 'border-blue-600 bg-blue-50 text-blue-800'
+                          : 'border-slate-200 text-slate-600'
+                          }`}
                       >
                         {p === 'SSO_OIDC' ? 'OIDC IdP' : 'SAML 2.0'}
                       </button>

@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bell, CheckCheck, Clock, Mail, MessageSquare } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import { Bell, CheckCheck, Clock, Download, Mail, MessageSquare } from 'lucide-react';
+import { apiFetch, downloadAuthenticatedBlob } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { SEVERITY_LABELS, t } from '@/lib/i18n';
 
@@ -130,13 +130,24 @@ export function NotificationsView() {
                 <Bell className="w-4 h-4 text-blue-700" />
                 {t(lang, 'inAppAlertsTitle')} ({unreadCount} {t(lang, 'unreadLabel')} • {notifications.length} {t(lang, 'totalLabel')})
               </h2>
-              <button
-                type="button"
-                onClick={handleMarkAllRead}
-                className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:underline"
-              >
-                <CheckCheck className="w-3.5 h-3.5" /> {t(lang, 'markAllRead')}
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadAuthenticatedBlob('/api/reports/exports/notifications.xlsx', 'notifications.xlsx')
+                  }
+                  className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 hover:text-blue-700 border border-slate-200 px-2.5 py-1 rounded-lg bg-white"
+                >
+                  <Download className="w-3.5 h-3.5" /> Excel (.xlsx)
+                </button>
+                <button
+                  type="button"
+                  onClick={handleMarkAllRead}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:underline"
+                >
+                  <CheckCheck className="w-3.5 h-3.5" /> {t(lang, 'markAllRead')}
+                </button>
+              </div>
             </div>
             <div
               tabIndex={0}

@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, ShieldAlert, Sliders, XCircle } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import { CheckCircle2, Download, ShieldAlert, Sliders, XCircle } from 'lucide-react';
+import { apiFetch, downloadAuthenticatedBlob } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { localizeMessage, t } from '@/lib/i18n';
 import { FieldChangeRequestsPanel } from '@/components/views/FieldChangeRequestsPanel';
@@ -163,9 +163,18 @@ export function ApprovalsView() {
 
       {/* Pending Parameter Approvals */}
       <div className="space-y-4">
-        <h2 className="text-sm font-extrabold text-slate-900">
-          {t(lang, 'pendingParamApprovals')} ({pendingParams.length})
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-extrabold text-slate-900">
+            {t(lang, 'pendingParamApprovals')} ({pendingParams.length})
+          </h2>
+          <button
+            type="button"
+            onClick={() => downloadAuthenticatedBlob('/api/reports/exports/approvals.xlsx', 'approvals.xlsx')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800"
+          >
+            <Download className="w-3.5 h-3.5" /> Download Excel (.xlsx)
+          </button>
+        </div>
 
         {loading ? (
           <div className="premium-card p-8 text-center text-xs font-semibold text-slate-700">
