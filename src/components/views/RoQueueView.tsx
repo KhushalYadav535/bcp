@@ -225,43 +225,41 @@ export function RoQueueView() {
         {/* Left Queue Panel (Card Drill-Down: Branch → Category → Items, with All List toggle) */}
         <div className="lg:col-span-4 premium-card overflow-hidden flex flex-col max-h-[78vh]">
           <div className="p-4 border-b border-slate-200 bg-slate-50/70 space-y-2.5">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-extrabold text-slate-900">
-                  {t(lang, 'checkingQueueTitle')} ({queue.length})
-                </h2>
-                <p className="text-[11px] text-slate-600">{t(lang, 'hoReferredFirstHint')}</p>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setShowChangeReqs((v) => !v)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold ${showChangeReqs
-                    ? 'bg-amber-600 text-white border-amber-600'
-                    : 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100'
-                    }`}
-                >
-                  Change Requests
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadAuthenticatedBlob('/api/reports/exports/ro-queue.xlsx', 'ro-queue.xlsx')
-                  }
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold"
-                  title="Download RO Queue Excel (.xlsx)"
-                >
-                  <Download className="w-3 h-3" /> .xlsx
-                </button>
-                <button
-                  type="button"
-                  disabled={checkedIds.length === 0}
-                  onClick={handleBulkAccept}
-                  className="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold disabled:opacity-40 shrink-0"
-                >
-                  {t(lang, 'bulkAcceptClean')} ({checkedIds.length})
-                </button>
-              </div>
+            <div>
+              <h2 className="text-sm font-extrabold text-slate-900">
+                {t(lang, 'checkingQueueTitle')} ({queue.length})
+              </h2>
+              <p className="text-[11px] text-slate-600">{t(lang, 'hoReferredFirstHint')}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowChangeReqs((v) => !v)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold whitespace-nowrap ${showChangeReqs
+                  ? 'bg-amber-600 text-white border-amber-600'
+                  : 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                  }`}
+              >
+                Change Requests
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadAuthenticatedBlob('/api/reports/exports/ro-queue.xlsx', 'ro-queue.xlsx')
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold whitespace-nowrap"
+                title="Download RO Queue Excel (.xlsx)"
+              >
+                <Download className="w-3 h-3" /> .xlsx
+              </button>
+              <button
+                type="button"
+                disabled={checkedIds.length === 0}
+                onClick={handleBulkAccept}
+                className="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold disabled:opacity-40 whitespace-nowrap"
+              >
+                {t(lang, 'bulkAcceptClean')} ({checkedIds.length})
+              </button>
             </div>
             {queue.length > 0 && (
               <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5">
