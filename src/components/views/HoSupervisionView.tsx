@@ -684,6 +684,9 @@ export function HoSupervisionView() {
 
               // Level 2: Server-aggregated Branch Cards under selected RO
               if (!selectedBranchId) {
+                const visibleBranches = activeRoGroup
+                  ? hierBranches.filter((br) => br.region_id === activeRoGroup.id)
+                  : hierBranches;
                 return (
                   <div className="space-y-4">
                     <div className="premium-card p-4 bg-indigo-50/70 border-indigo-200 space-y-3">
@@ -701,7 +704,7 @@ export function HoSupervisionView() {
                           {activeRoGroup?.code} • {activeRoGroup?.name}
                         </span>
                         <span className="text-xs font-bold text-slate-700">
-                          {lang === 'hi' ? `शाखा चुनें (${hierBranches.length})` : `Select Branch (${hierBranches.length})`}
+                          {lang === 'hi' ? `शाखा चुनें (${visibleBranches.length})` : `Select Branch (${visibleBranches.length})`}
                         </span>
                       </div>
                       {hierRegions.length > 1 && (
@@ -724,17 +727,17 @@ export function HoSupervisionView() {
                       )}
                     </div>
 
-                    {loading && hierBranches.length === 0 ? (
+                    {loading && visibleBranches.length === 0 ? (
                       <div className="premium-card p-10 text-center text-xs font-semibold text-slate-700">
                         {t(lang, 'loadingData')}
                       </div>
-                    ) : hierBranches.length === 0 ? (
+                    ) : visibleBranches.length === 0 ? (
                       <div className="premium-card p-10 text-center text-sm text-slate-600">
                         {t(lang, 'noRecordsMatchMsg')}
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {hierBranches.map((br) => {
+                        {visibleBranches.map((br) => {
                           const pct = br.total > 0 ? Math.round((br.acceptedCnt / br.total) * 100) : 0;
                           return (
                             <button

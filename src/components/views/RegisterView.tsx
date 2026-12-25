@@ -48,8 +48,8 @@ export function RegisterView() {
   const [pageInfo, setPageInfo] = useState<{ limit: number; hasMore: boolean } | null>(null);
   const [hierRegions, setHierRegions] = useState<any[]>([]);
   const [hierBranches, setHierBranches] = useState<any[]>([]);
-  const [hierCategories, setHierCategories] = useState<string[]>([]);
-  const [allCategories, setAllCategories] = useState<string[]>([]);
+  const [hierCategories, setHierCategories] = useState<Array<{ value: string; labelHi: string }>>([]);
+  const [allCategories, setAllCategories] = useState<Array<{ value: string; labelHi: string }>>([]);
   const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -88,9 +88,18 @@ export function RegisterView() {
           const cachedRecs = cached.value.records || [];
           setRecords(cachedRecs);
           setSummary(cached.value.summary || null);
-          const cats = Array.from(new Set(cachedRecs.map((r: any) => r.category).filter(Boolean))) as string[];
-          if (cats.length > 0) {
-            setAllCategories((prev) => Array.from(new Set([...prev, ...cats])).sort());
+          const catMap = new Map<string, { value: string; labelHi: string }>();
+          for (const r of cachedRecs) {
+            if (r.category && !catMap.has(r.category)) {
+              catMap.set(r.category, { value: r.category, labelHi: r.category_hi || r.category });
+            }
+          }
+          if (catMap.size > 0) {
+            setAllCategories((prev) => {
+              const m = new Map(prev.map((c) => [c.value, c]));
+              catMap.forEach((v, k) => m.set(k, v));
+              return Array.from(m.values()).sort((a, b) => a.value.localeCompare(b.value));
+            });
           }
         }
         return;
@@ -105,12 +114,19 @@ export function RegisterView() {
         if (search) params.set('search', search);
         const hRes = await apiFetch<any>(`/api/registers/hierarchy?${params.toString()}`);
         if (seq !== reqSeqRef.current) return;
-        const cats = (hRes.categories || []).filter(Boolean);
+        const catOpts: Array<{ value: string; labelHi: string }> =
+          Array.isArray(hRes.categoryOptions) && hRes.categoryOptions.length > 0
+            ? hRes.categoryOptions
+            : (hRes.categories || []).filter(Boolean).map((c: string) => ({ value: c, labelHi: c }));
         setHierRegions(hRes.regions || []);
         setHierBranches(hRes.branches || []);
-        setHierCategories(cats);
-        if (cats.length > 0) {
-          setAllCategories((prev) => Array.from(new Set([...prev, ...cats])).sort());
+        setHierCategories(catOpts);
+        if (catOpts.length > 0) {
+          setAllCategories((prev) => {
+            const m = new Map(prev.map((c) => [c.value, c]));
+            catOpts.forEach((opt) => m.set(opt.value, opt));
+            return Array.from(m.values()).sort((a, b) => a.value.localeCompare(b.value));
+          });
         }
         setSummary(hRes.summary || null);
         setRecords([]);
@@ -132,11 +148,24 @@ export function RegisterView() {
       setRecords(loadedRecs);
       setSummary(res.summary || null);
       setPageInfo(res.pageInfo || null);
-      const cats = Array.isArray(res.categories) && res.categories.length > 0
-        ? res.categories
-        : Array.from(new Set(loadedRecs.map((r: any) => r.category).filter(Boolean)));
-      if (cats.length > 0) {
-        setAllCategories((prev) => Array.from(new Set([...prev, ...cats])).sort());
+      const catOpts: Array<{ value: string; labelHi: string }> =
+        Array.isArray(res.categoryOptions) && res.categoryOptions.length > 0
+          ? res.categoryOptions
+          : (() => {
+              const m = new Map<string, { value: string; labelHi: string }>();
+              for (const r of loadedRecs) {
+                if (r.category && !m.has(r.category)) {
+                  m.set(r.category, { value: r.category, labelHi: r.category_hi || r.category });
+                }
+              }
+              return Array.from(m.values());
+            })();
+      if (catOpts.length > 0) {
+        setAllCategories((prev) => {
+          const m = new Map(prev.map((c) => [c.value, c]));
+          catOpts.forEach((opt) => m.set(opt.value, opt));
+          return Array.from(m.values()).sort((a, b) => a.value.localeCompare(b.value));
+        });
       }
       if (!statusFilter && !actorFilter && !search && !selectedBranchId && !selectedRegionId) {
         await setOfflineCache(cacheKey, res);
@@ -305,10 +334,18 @@ export function RegisterView() {
                 ? allCategories
                 : hierCategories.length > 0
                   ? hierCategories
-                  : Array.from(new Set(records.map((r) => r.category).filter(Boolean)))
+                  : (() => {
+                      const m = new Map<string, { value: string; labelHi: string }>();
+                      for (const r of records) {
+                        if (r.category && !m.has(r.category)) {
+                          m.set(r.category, { value: r.category, labelHi: r.category_hi || r.category });
+                        }
+                      }
+                      return Array.from(m.values());
+                    })()
               ).map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
+                <option key={cat.value} value={cat.value}>
+                  {lang === 'hi' ? cat.labelHi : cat.value}
                 </option>
               ))}
             </select>
@@ -584,6 +621,19 @@ export function RegisterView() {
 
           // Level 2 (HO after RO selected, OR RO_CHECKER / AUDITOR): Server-aggregated Branch Cards
           if (useHierarchyMode && !selectedBranchId) {
+            const qBranch = search.trim().toLowerCase();
+            const visibleBranches = hierBranches.filter((br) => {
+              if (activeRoGroup && br.region_id !== activeRoGroup.id) return false;
+              if (
+                qBranch &&
+                !`${br.code} ${br.name} ${br.name_hi || ''} ${br.city || ''} ${br.ifsc || ''} ${br.region_code || ''}`
+                  .toLowerCase()
+                  .includes(qBranch)
+              ) {
+                return false;
+              }
+              return true;
+            });
             return (
               <section className="space-y-4">
                 <div className="premium-card p-4 bg-indigo-50/70 border-indigo-200 space-y-3">
@@ -606,8 +656,8 @@ export function RegisterView() {
                     )}
                     <span className="text-xs font-bold text-slate-700">
                       {lang === 'hi'
-                        ? `शाखा चुनें (${hierBranches.length})`
-                        : `Select Branch (${hierBranches.length})`}
+                        ? `शाखा चुनें (${visibleBranches.length})`
+                        : `Select Branch (${visibleBranches.length})`}
                     </span>
                   </div>
 
@@ -630,17 +680,17 @@ export function RegisterView() {
                   )}
                 </div>
 
-                {loading && hierBranches.length === 0 ? (
+                {loading && visibleBranches.length === 0 ? (
                   <div className="premium-card p-10 text-center text-xs font-semibold text-slate-700">
                     {t(lang, 'loadingData')}
                   </div>
-                ) : hierBranches.length === 0 ? (
+                ) : visibleBranches.length === 0 ? (
                   <div className="premium-card p-10 text-center text-sm text-slate-600">
                     {t(lang, 'noRecordsMatchMsg')}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {hierBranches.map((br) => {
+                    {visibleBranches.map((br) => {
                       const pct = br.total > 0 ? Math.round((br.acceptedCnt / br.total) * 100) : 0;
                       return (
                         <button

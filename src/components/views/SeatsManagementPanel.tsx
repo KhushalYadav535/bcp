@@ -77,6 +77,11 @@ export function SeatsManagementPanel() {
   const canManageSeatRow = (seat: any) =>
     canProvisionAll ||
     (activeRole === 'RO_CHECKER' && seat?.role === 'BRANCH_USER' && seat?.scope_type === 'BRANCH');
+  const canTransferPerson = (p: any) =>
+    canProvisionAll ||
+    (canTransfer &&
+      ((p.active_seats || []).length === 0 ||
+        (p.active_seats || []).some((as: any) => as.role === 'BRANCH_USER')));
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -532,7 +537,7 @@ export function SeatsManagementPanel() {
                     <Smartphone className="w-3 h-3" /> Change Mobile (OTP)
                   </button>
                 )}
-                {canTransfer && (
+                {canTransfer && canTransferPerson(p) && (
                   <button
                     type="button"
                     onClick={() => {

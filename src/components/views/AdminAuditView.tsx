@@ -27,7 +27,9 @@ function formatAuditDetails(log: any): string {
     const fromSeat =
       Array.isArray(p.fromSeatCodes) && p.fromSeatCodes.length > 0
         ? p.fromSeatCodes.join(', ')
-        : p.fromSeatCode || 'UNSEATED';
+        : Array.isArray(log.resolved_from_seat_codes) && log.resolved_from_seat_codes.length > 0
+          ? log.resolved_from_seat_codes.join(', ')
+          : p.fromSeatCode || 'UNSEATED';
     if (person) parts.push(person);
     if (p.toSeatCode) parts.push(`${fromSeat} → ${p.toSeatCode}`);
     if (p.reason) parts.push(`Reason: ${p.reason}`);

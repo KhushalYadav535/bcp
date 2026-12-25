@@ -253,7 +253,18 @@ export function CompliancePositionPanel() {
   };
 
   const activeParameters = parameters.filter((p) => Boolean(p.active_version || p.active_version_id));
-  const categories = Array.from(new Set(activeParameters.map((p) => p.category))).sort();
+  const categoryOptionsMap = new Map<string, { value: string; labelHi: string }>();
+  for (const p of activeParameters) {
+    if (p.category && !categoryOptionsMap.has(p.category)) {
+      categoryOptionsMap.set(p.category, {
+        value: p.category,
+        labelHi: p.category_hi || p.category,
+      });
+    }
+  }
+  const categoryOptions = Array.from(categoryOptionsMap.values()).sort((a, b) =>
+    a.value.localeCompare(b.value)
+  );
   const visibleBranchOptions = filters.regionId
     ? branches.filter((b) => b.region_id === filters.regionId)
     : branches;
@@ -530,9 +541,9 @@ export function CompliancePositionPanel() {
               className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"
             >
               <option value="">{lang === 'hi' ? 'सभी श्रेणियां' : 'All Categories'}</option>
-              {categories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
+              {categoryOptions.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {lang === 'hi' ? c.labelHi : c.value}
                 </option>
               ))}
             </select>
@@ -612,7 +623,11 @@ export function CompliancePositionPanel() {
                         }
                       />
                       <span className="mono-code font-bold text-slate-700">{p.code}</span>
-                      <span className="truncate text-slate-700">{p.active_version?.title || p.category}</span>
+                      <span className="truncate text-slate-700">
+                        {lang === 'hi' && p.active_version?.title_hi
+                          ? p.active_version.title_hi
+                          : p.active_version?.title || (lang === 'hi' && p.category_hi ? p.category_hi : p.category)}
+                      </span>
                     </label>
                   );
                 })}
