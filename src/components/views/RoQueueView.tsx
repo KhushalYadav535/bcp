@@ -843,8 +843,13 @@ export function RoQueueView() {
                     rows={2}
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
+                    aria-invalid={Boolean(error && decisionMode !== 'ACCEPT' && comment.trim().length < 3)}
                     placeholder={t(lang, 'enterRoNotesPlaceholder')}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                    className={`w-full px-3.5 py-2 rounded-xl border text-sm ${
+                      error && decisionMode !== 'ACCEPT' && comment.trim().length < 3
+                        ? 'border-rose-500 bg-rose-50/40'
+                        : 'border-slate-200'
+                    }`}
                   />
                 </div>
 

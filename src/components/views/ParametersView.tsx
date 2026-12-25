@@ -176,7 +176,12 @@ export function ParametersView() {
       <div className="premium-card p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-extrabold text-slate-900">
-            {t(lang, 'rbiParameterMasterTitle')} ({parameters.length})
+            {t(lang, 'rbiParameterMasterTitle')} ({parameters.length} {lang === 'hi' ? 'कुल' : 'Total'} —{' '}
+            {parameters.filter((p) => Boolean(p.active_version)).length} {lang === 'hi' ? 'सक्रिय' : 'Active'}
+            {parameters.filter((p) => !p.active_version).length > 0
+              ? `, ${parameters.filter((p) => !p.active_version).length} ${lang === 'hi' ? 'लंबित/ड्राफ़्ट' : 'Pending/Draft'}`
+              : ''}
+            )
           </h2>
           <p className="text-xs text-slate-500">
             Versioned Draft → Pending Approval → Active (1 active per parameter) • Spreadsheet import creates drafts only
@@ -399,6 +404,9 @@ export function ParametersView() {
                     <option value="branch.address">Prefill: Address</option>
                     <option value="branch.attributes.ifsc">Prefill: IFSC Code</option>
                     <option value="branch.attributes.micr">Prefill: MICR Code</option>
+                    <option value="branch.attributes.licenceNumber">Prefill: Banking Licence No.</option>
+                    <option value="branch.attributes.licenceDate">Prefill: Licence Date</option>
+                    <option value="branch.attributes.gstin">Prefill: Bank GSTIN</option>
                   </select>
                   <input
                     value={f.optionsText || ''}

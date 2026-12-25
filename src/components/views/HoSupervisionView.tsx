@@ -21,7 +21,7 @@ import {
 import { apiFetch, downloadAuthenticatedBlob } from '@/lib/api';
 import { StatusBadge } from '@/components/StatusBadge';
 import { usePortal } from '@/context/PortalContext';
-import { localizeMessage, t } from '@/lib/i18n';
+import { STATUS_LABELS, localizeMessage, t } from '@/lib/i18n';
 
 function computeRegisterStats(items: any[]) {
   const total = items.length;
@@ -73,35 +73,45 @@ export function HoSupervisionView() {
   const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const browserTopRef = useRef<HTMLDivElement | null>(null);
+  const browserSeqRef = useRef(0);
 
   const scrollBrowserIntoView = () => {
     browserTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const loadBrowserData = useCallback(async () => {
-    if (browserViewMode === 'CARDS' && !selectedBranchId) {
+    const seq = ++browserSeqRef.current;
+    try {
+      if (browserViewMode === 'CARDS' && !selectedBranchId) {
+        const params = new URLSearchParams();
+        if (selectedRegionId) params.set('regionId', selectedRegionId);
+        if (browserStatus) params.set('status', browserStatus);
+        if (browserSearch) params.set('search', browserSearch);
+        const hRes = await apiFetch<any>(`/api/registers/hierarchy?${params.toString()}`);
+        if (seq !== browserSeqRef.current) return;
+        setHierRegions(hRes.regions || []);
+        setHierBranches(hRes.branches || []);
+        setTotalRecordsCount(hRes.summary?.total ?? 0);
+        setRecords([]);
+        setPageInfo(null);
+        return;
+      }
+
       const params = new URLSearchParams();
-      if (selectedRegionId) params.set('regionId', selectedRegionId);
+      if (selectedBranchId) params.set('branchId', selectedBranchId);
+      else if (selectedRegionId) params.set('regionId', selectedRegionId);
       if (browserStatus) params.set('status', browserStatus);
       if (browserSearch) params.set('search', browserSearch);
-      const hRes = await apiFetch<any>(`/api/registers/hierarchy?${params.toString()}`);
-      setHierRegions(hRes.regions || []);
-      setHierBranches(hRes.branches || []);
-      setTotalRecordsCount(hRes.summary?.total ?? 0);
-      setRecords([]);
-      setPageInfo(null);
-      return;
+      const reg = await apiFetch<any>(`/api/registers?${params.toString()}`);
+      if (seq !== browserSeqRef.current) return;
+      setRecords(reg.records || []);
+      setTotalRecordsCount(reg.summary?.total ?? (reg.records || []).length);
+      setPageInfo(reg.pageInfo || null);
+    } catch (e: any) {
+      if (seq === browserSeqRef.current) {
+        setErr(e?.message || 'Failed to load Bank-wide Register Browser.');
+      }
     }
-
-    const params = new URLSearchParams();
-    if (selectedBranchId) params.set('branchId', selectedBranchId);
-    else if (selectedRegionId) params.set('regionId', selectedRegionId);
-    if (browserStatus) params.set('status', browserStatus);
-    if (browserSearch) params.set('search', browserSearch);
-    const reg = await apiFetch<any>(`/api/registers?${params.toString()}`);
-    setRecords(reg.records || []);
-    setTotalRecordsCount(reg.summary?.total ?? (reg.records || []).length);
-    setPageInfo(reg.pageInfo || null);
   }, [browserSearch, browserStatus, browserViewMode, selectedBranchId, selectedRegionId]);
 
   const loadAll = useCallback(async () => {
@@ -361,11 +371,13 @@ export function HoSupervisionView() {
                           </option>
                         ))}
                       {bulkScopeType === 'PARAMETER' &&
-                        parameters.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.code} — {p.active_version?.title || p.category}
-                          </option>
-                        ))}
+                        parameters
+                          .filter((p) => Boolean(p.active_version || p.active_version_id))
+                          .map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.code} — {p.active_version?.title || p.category}
+                            </option>
+                          ))}
                     </select>
                   </div>
                 )}
@@ -424,13 +436,19 @@ export function HoSupervisionView() {
                   className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
                 >
                   <option value="">{lang === 'hi' ? 'सभी स्थितियां' : 'All Statuses'}</option>
-                  <option value="NOT_CAPTURED">Not Captured</option>
-                  <option value="PENDING_RO_CHECK">Pending RO Check</option>
-                  <option value="REFERRED_TO_RO">Referred to RO</option>
-                  <option value="RETURNED_TO_BRANCH">Returned to Branch</option>
-                  <option value="ACCEPTED">Accepted</option>
-                  <option value="ACCEPTED_WITH_OBSERVATION">Accepted w/ Observation</option>
-                  <option value="WITHDRAWN">Withdrawn</option>
+                  {([
+                    'NOT_CAPTURED',
+                    'PENDING_RO_CHECK',
+                    'REFERRED_TO_RO',
+                    'RETURNED_TO_BRANCH',
+                    'ACCEPTED',
+                    'ACCEPTED_WITH_OBSERVATION',
+                    'WITHDRAWN',
+                  ] as const).map((code) => (
+                    <option key={code} value={code}>
+                      {STATUS_LABELS[code]?.[lang] || code}
+                    </option>
+                  ))}
                 </select>
                 <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
                   <button
@@ -496,9 +514,20 @@ export function HoSupervisionView() {
               );
 
               if (browserViewMode === 'TABLE') {
-                const tableRows = selectedCategory
-                  ? records.filter((r) => (r.category || 'General') === selectedCategory)
-                  : records;
+                const qLower = browserSearch.trim().toLowerCase();
+                const tableRows = records.filter((r) => {
+                  if (selectedCategory && (r.category || 'General') !== selectedCategory) return false;
+                  if (browserStatus && r.lifecycle_status !== browserStatus) return false;
+                  if (
+                    qLower &&
+                    !`${r.record_code} ${r.branch_code} ${r.branch_name} ${r.branch_name_hi || ''} ${r.region_code || ''} ${r.region_name || ''} ${r.parameter_code} ${r.parameter_title} ${r.parameter_title_hi || ''} ${r.category || ''}`
+                      .toLowerCase()
+                      .includes(qLower)
+                  ) {
+                    return false;
+                  }
+                  return true;
+                });
                 return (
                   <div className="premium-card overflow-hidden">
                     <div className="px-5 py-2.5 border-b border-slate-200 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">

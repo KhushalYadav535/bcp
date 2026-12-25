@@ -17,6 +17,7 @@ import {
 import { apiFetch, downloadAuthenticatedBlob } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { StatusBadge } from '@/components/StatusBadge';
+import { STATUS_LABELS } from '@/lib/i18n';
 import { EvidenceImage } from '@/components/EvidenceImage';
 import { EvidenceLightbox } from '@/components/EvidenceLightbox';
 import { RecordCaptureDrawer } from '@/components/views/RecordCaptureDrawer';
@@ -251,7 +252,8 @@ export function CompliancePositionPanel() {
     }
   };
 
-  const categories = Array.from(new Set(parameters.map((p) => p.category))).sort();
+  const activeParameters = parameters.filter((p) => Boolean(p.active_version || p.active_version_id));
+  const categories = Array.from(new Set(activeParameters.map((p) => p.category))).sort();
   const visibleBranchOptions = filters.regionId
     ? branches.filter((b) => b.region_id === filters.regionId)
     : branches;
@@ -561,13 +563,13 @@ export function CompliancePositionPanel() {
             >
               <span className="truncate">
                 {filters.parameterIds.length === 0
-                  ? parameters.length > 0
+                  ? activeParameters.length > 0
                     ? lang === 'hi'
-                      ? `सभी ${parameters.length} पैरामीटर (Multi-Select)`
-                      : `All ${parameters.length} Parameters (Multi-Select)`
+                      ? `सभी ${activeParameters.length} सक्रिय पैरामीटर (Multi-Select)`
+                      : `All ${activeParameters.length} Active Parameters (Multi-Select)`
                     : lang === 'hi'
-                      ? 'सभी पैरामीटर (Multi-Select)'
-                      : 'All Parameters (Multi-Select)'
+                      ? 'सभी सक्रिय पैरामीटर (Multi-Select)'
+                      : 'All Active Parameters (Multi-Select)'
                   : `${filters.parameterIds.length} Parameter(s) Selected`}
               </span>
               <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
@@ -580,17 +582,17 @@ export function CompliancePositionPanel() {
                     onClick={() => setFilters((f) => ({ ...f, parameterIds: [] }))}
                     className="font-bold text-blue-700 hover:underline"
                   >
-                    Clear All
+                    {lang === 'hi' ? 'सभी साफ़ करें' : 'Clear All'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowParamPicker(false)}
                     className="font-bold text-slate-600"
                   >
-                    Done
+                    {lang === 'hi' ? 'बंद करें' : 'Done'}
                   </button>
                 </div>
-                {parameters.map((p) => {
+                {activeParameters.map((p) => {
                   const checked = filters.parameterIds.includes(p.id);
                   return (
                     <label
@@ -624,13 +626,19 @@ export function CompliancePositionPanel() {
               onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))}
               className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"
             >
-              <option value="">All Statuses</option>
-              <option value="NOT_CAPTURED">Not Captured</option>
-              <option value="PENDING_RO_CHECK">Pending RO Check</option>
-              <option value="RETURNED_TO_BRANCH">Returned</option>
-              <option value="REFERRED_TO_RO">Referred to RO</option>
-              <option value="ACCEPTED">Accepted</option>
-              <option value="ACCEPTED_WITH_OBSERVATION">Accepted w/ Obs</option>
+              <option value="">{lang === 'hi' ? 'सभी स्थितियां' : 'All Statuses'}</option>
+              {([
+                'NOT_CAPTURED',
+                'PENDING_RO_CHECK',
+                'RETURNED_TO_BRANCH',
+                'REFERRED_TO_RO',
+                'ACCEPTED',
+                'ACCEPTED_WITH_OBSERVATION',
+              ] as const).map((code) => (
+                <option key={code} value={code}>
+                  {STATUS_LABELS[code]?.[lang] || code}
+                </option>
+              ))}
             </select>
           </div>
           <div className="sm:col-span-2">
@@ -640,7 +648,7 @@ export function CompliancePositionPanel() {
               onChange={(e) => setFilters((f) => ({ ...f, branchCategory: e.target.value }))}
               className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"
             >
-              <option value="">All Branch Tiers</option>
+              <option value="">{lang === 'hi' ? 'सभी शाखा श्रेणियां' : 'All Branch Tiers'}</option>
               <option value="METRO">METRO</option>
               <option value="URBAN">URBAN</option>
               <option value="SEMI_URBAN">SEMI_URBAN</option>
@@ -651,7 +659,7 @@ export function CompliancePositionPanel() {
             <input
               value={filters.search}
               onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
-              placeholder="Search SOL / Param..."
+              placeholder={lang === 'hi' ? 'SOL / पैरामीटर खोजें...' : 'Search SOL / Param...'}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
             />
           </div>
@@ -666,7 +674,7 @@ export function CompliancePositionPanel() {
               }`}
               title="Not Captured + Returned + Pending RO"
             >
-              Only Pending
+              {lang === 'hi' ? 'केवल लंबित' : 'Only Pending'}
             </button>
             <button
               type="button"

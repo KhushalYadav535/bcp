@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, API_BASE, downloadAuthenticatedBlob } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
-import { t } from '@/lib/i18n';
+import { STATUS_LABELS, t } from '@/lib/i18n';
 import { StatusBadge } from '@/components/StatusBadge';
 import { RecordCaptureDrawer } from '@/components/views/RecordCaptureDrawer';
 import { getOfflineCache, removeOfflineQueueItem, setOfflineCache } from '@/lib/offlineStore';
@@ -49,6 +49,8 @@ export function RegisterView() {
   const [hierRegions, setHierRegions] = useState<any[]>([]);
   const [hierBranches, setHierBranches] = useState<any[]>([]);
   const [hierCategories, setHierCategories] = useState<string[]>([]);
+  const [allCategories, setAllCategories] = useState<string[]>([]);
+  const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [actorFilter, setActorFilter] = useState('');
@@ -61,6 +63,7 @@ export function RegisterView() {
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [statementLoading, setStatementLoading] = useState(false);
   const [loading, setLoading] = useState(true);
+  const reqSeqRef = useRef(0);
 
   const isHoRole = [
     'HO_SUPERVISOR',
@@ -73,14 +76,22 @@ export function RegisterView() {
   const useHierarchyMode = isHoRole || isRoOrAuditor;
 
   const loadRegister = useCallback(async () => {
+    const seq = ++reqSeqRef.current;
     const cacheKey = `register:${activeRole}`;
     setLoading(true);
+    setLoadError('');
     try {
       if (!isOnline) {
         const cached = await getOfflineCache<any>(cacheKey);
+        if (seq !== reqSeqRef.current) return;
         if (cached?.value) {
-          setRecords(cached.value.records || []);
+          const cachedRecs = cached.value.records || [];
+          setRecords(cachedRecs);
           setSummary(cached.value.summary || null);
+          const cats = Array.from(new Set(cachedRecs.map((r: any) => r.category).filter(Boolean))) as string[];
+          if (cats.length > 0) {
+            setAllCategories((prev) => Array.from(new Set([...prev, ...cats])).sort());
+          }
         }
         return;
       }
@@ -93,9 +104,14 @@ export function RegisterView() {
         if (categoryFilter) params.set('category', categoryFilter);
         if (search) params.set('search', search);
         const hRes = await apiFetch<any>(`/api/registers/hierarchy?${params.toString()}`);
+        if (seq !== reqSeqRef.current) return;
+        const cats = (hRes.categories || []).filter(Boolean);
         setHierRegions(hRes.regions || []);
         setHierBranches(hRes.branches || []);
-        setHierCategories(hRes.categories || []);
+        setHierCategories(cats);
+        if (cats.length > 0) {
+          setAllCategories((prev) => Array.from(new Set([...prev, ...cats])).sort());
+        }
         setSummary(hRes.summary || null);
         setRecords([]);
         setPageInfo(null);
@@ -111,14 +127,28 @@ export function RegisterView() {
       if (search) params.set('search', search);
 
       const res = await apiFetch<any>(`/api/registers?${params.toString()}`);
-      setRecords(res.records || []);
+      if (seq !== reqSeqRef.current) return;
+      const loadedRecs = res.records || [];
+      setRecords(loadedRecs);
       setSummary(res.summary || null);
       setPageInfo(res.pageInfo || null);
+      const cats = Array.isArray(res.categories) && res.categories.length > 0
+        ? res.categories
+        : Array.from(new Set(loadedRecs.map((r: any) => r.category).filter(Boolean)));
+      if (cats.length > 0) {
+        setAllCategories((prev) => Array.from(new Set([...prev, ...cats])).sort());
+      }
       if (!statusFilter && !actorFilter && !search && !selectedBranchId && !selectedRegionId) {
         await setOfflineCache(cacheKey, res);
       }
+    } catch (e: any) {
+      if (seq === reqSeqRef.current) {
+        setLoadError(e?.message || 'Failed to load compliance register.');
+      }
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [
     activeRole,
@@ -141,6 +171,8 @@ export function RegisterView() {
     setHierRegions([]);
     setHierBranches([]);
     setHierCategories([]);
+    setAllCategories([]);
+    setLoadError('');
     setPageInfo(null);
   }, [activeRole]);
 
@@ -269,9 +301,11 @@ export function RegisterView() {
               className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
             >
               <option value="">{lang === 'hi' ? 'सभी श्रेणियां' : 'All Categories'}</option>
-              {(hierCategories.length > 0
-                ? hierCategories
-                : Array.from(new Set(records.map((r) => r.category).filter(Boolean)))
+              {(allCategories.length > 0
+                ? allCategories
+                : hierCategories.length > 0
+                  ? hierCategories
+                  : Array.from(new Set(records.map((r) => r.category).filter(Boolean)))
               ).map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
@@ -286,13 +320,19 @@ export function RegisterView() {
               className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
             >
               <option value="">{lang === 'hi' ? 'सभी स्थितियां' : 'All Lifecycle Statuses'}</option>
-              <option value="NOT_CAPTURED">Not Captured</option>
-              <option value="PENDING_RO_CHECK">Pending RO Check</option>
-              <option value="ACCEPTED">Accepted</option>
-              <option value="ACCEPTED_WITH_OBSERVATION">Accepted w/ Observation</option>
-              <option value="RETURNED_TO_BRANCH">Returned to Branch</option>
-              <option value="REFERRED_TO_RO">Referred to RO</option>
-              <option value="WITHDRAWN">Withdrawn</option>
+              {([
+                'NOT_CAPTURED',
+                'PENDING_RO_CHECK',
+                'ACCEPTED',
+                'ACCEPTED_WITH_OBSERVATION',
+                'RETURNED_TO_BRANCH',
+                'REFERRED_TO_RO',
+                'WITHDRAWN',
+              ] as const).map((code) => (
+                <option key={code} value={code}>
+                  {STATUS_LABELS[code]?.[lang] || code}
+                </option>
+              ))}
             </select>
 
             <select
@@ -304,8 +344,8 @@ export function RegisterView() {
               <option value="">{lang === 'hi' ? 'किसे कार्रवाई करनी है (सभी)' : 'Who Needs to Act (All)'}</option>
               <option value="BRANCH">
                 {lang === 'hi'
-                  ? `शाखा स्तर पर लंबित (बाकी/वापस: ${summary ? summary.action_branch ?? 0 : '…'})`
-                  : `Branch Action Needed (Not Captured / Returned: ${summary ? summary.action_branch ?? 0 : '…'})`}
+                  ? `शाखा कार्रवाई (${summary ? summary.action_branch ?? 0 : '…'}: वापस ${summary?.returned_to_branch ?? 0}, बाकी ${summary?.not_captured ?? 0})`
+                  : `Branch Action Needed (${summary ? summary.action_branch ?? 0 : '…'}: Returned ${summary?.returned_to_branch ?? 0}, Not Captured ${summary?.not_captured ?? 0})`}
               </option>
               <option value="RO">
                 {lang === 'hi'
@@ -379,6 +419,12 @@ export function RegisterView() {
           </button>
         </div>
       </div>
+
+      {loadError && (
+        <div role="alert" className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold">
+          {loadError}
+        </div>
+      )}
 
       {/* Helpful Role-Aware Navigation Hint Banner */}
       <div className="px-4 py-3 rounded-xl bg-blue-50/90 border border-blue-200 text-xs text-blue-950 flex items-start gap-2.5">
@@ -942,6 +988,11 @@ export function RegisterView() {
       ) : (
         /* TABLE VIEW (Fallback / Optional List Mode) */
         <div className="premium-card overflow-hidden">
+          {loading && (
+            <div className="px-5 py-2 bg-blue-50 border-b border-blue-200 text-xs font-semibold text-blue-900">
+              {t(lang, 'loadingData')}
+            </div>
+          )}
           {pageInfo?.hasMore && (
             <div className="px-5 py-2.5 bg-amber-50 border-b border-amber-200 text-xs font-semibold text-amber-950">
               {lang === 'hi'
@@ -969,10 +1020,23 @@ export function RegisterView() {
                     </td>
                   </tr>
                 ) : (() => {
+                  const qLower = search.trim().toLowerCase();
                   const visibleRecords = records.filter((r) => {
                     if (selectedRegionId && (r.region_id || r.region_code || 'UNKNOWN') !== selectedRegionId) return false;
                     if (selectedBranchId && r.branch_id !== selectedBranchId) return false;
                     if (categoryFilter && r.category !== categoryFilter) return false;
+                    if (statusFilter && r.lifecycle_status !== statusFilter) return false;
+                    if (actorFilter === 'BRANCH' && !(['NOT_CAPTURED', 'RETURNED_TO_BRANCH'].includes(r.lifecycle_status) || r.due_for_refresh)) return false;
+                    if (actorFilter === 'RO' && !['PENDING_RO_CHECK', 'REFERRED_TO_RO'].includes(r.lifecycle_status)) return false;
+                    if (actorFilter === 'HO' && !(r.return_count_90d >= 3 || r.ro_sla_breached)) return false;
+                    if (
+                      qLower &&
+                      !`${r.record_code} ${r.branch_code} ${r.branch_name} ${r.branch_name_hi || ''} ${r.region_code || ''} ${r.region_name || ''} ${r.parameter_code} ${r.parameter_title} ${r.parameter_title_hi || ''} ${r.category || ''} ${r.category_hi || ''}`
+                        .toLowerCase()
+                        .includes(qLower)
+                    ) {
+                      return false;
+                    }
                     return true;
                   });
 

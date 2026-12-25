@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Download,
+  Eye,
   Pencil,
   Play,
   Plus,
@@ -17,6 +18,42 @@ import { apiFetch, API_BASE, downloadAuthenticatedBlob } from '@/lib/api';
 import { usePortal } from '@/context/PortalContext';
 import { localizeMessage, t } from '@/lib/i18n';
 import { SeatsManagementPanel } from '@/components/views/SeatsManagementPanel';
+
+function formatAuditDetails(log: any): string {
+  const p = log?.payload && typeof log.payload === 'object' ? log.payload : {};
+  const parts: string[] = [];
+  if (log.action === 'SEAT_TRANSFERRED') {
+    const person = [p.personName, p.personEmpCode ? `(${p.personEmpCode})` : ''].filter(Boolean).join(' ');
+    const fromSeat =
+      Array.isArray(p.fromSeatCodes) && p.fromSeatCodes.length > 0
+        ? p.fromSeatCodes.join(', ')
+        : p.fromSeatCode || 'UNSEATED';
+    if (person) parts.push(person);
+    if (p.toSeatCode) parts.push(`${fromSeat} → ${p.toSeatCode}`);
+    if (p.reason) parts.push(`Reason: ${p.reason}`);
+    return parts.join(' • ') || log.entity_id || '—';
+  }
+  if (log.action === 'SEAT_VACATED') {
+    if (p.seatCode) parts.push(`Seat: ${p.seatCode}`);
+    if (p.reason) parts.push(`Reason: ${p.reason}`);
+    return parts.join(' • ') || log.entity_id || '—';
+  }
+  if (log.action === 'MOBILE_NUMBER_CHANGED') {
+    if (p.oldPhone || p.newPhone) parts.push(`${p.oldPhone || '—'} → ${p.newPhone || '—'}`);
+    if (p.reason) parts.push(`Reason: ${p.reason}`);
+    return parts.join(' • ') || log.entity_id || '—';
+  }
+  if (p.recordCode) parts.push(p.recordCode);
+  if (log.branch_code && !p.recordCode) parts.push(`Branch: ${log.branch_code}`);
+  if (p.fieldKey) parts.push(`Field: ${p.fieldKey}`);
+  if (p.decision || p.decisionType || p.action) parts.push(String(p.decision || p.decisionType || p.action));
+  if (p.reasonCode) parts.push(String(p.reasonCode));
+  if (p.seatCode && log.action !== 'SEAT_VACATED') parts.push(`Seat: ${p.seatCode}`);
+  if (p.comment) parts.push(`Comment: ${p.comment}`);
+  else if (p.reason) parts.push(`Reason: ${p.reason}`);
+  if (p.email && parts.length === 0) parts.push(String(p.email));
+  return parts.join(' • ') || (Object.keys(p).length > 0 ? Object.entries(p).slice(0, 3).map(([k, v]) => `${k}: ${String(v)}`).join(' • ') : log.entity_id || '—');
+}
 
 export function AdminAuditView() {
   const { lang, activeRole } = usePortal();
@@ -43,6 +80,7 @@ export function AdminAuditView() {
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(true);
   const [verifying, setVerifying] = useState(false);
+  const [selectedAuditLog, setSelectedAuditLog] = useState<any | null>(null);
 
   const loadData = useCallback(async () => {
     if (activeRole === 'RO_CHECKER') {
@@ -204,7 +242,7 @@ export function AdminAuditView() {
       if (Number.isNaN(lat) || Number.isNaN(lng)) {
         throw new Error('Valid latitude and longitude are required.');
       }
-      const nextAttributes = {
+      const nextAttributes: Record<string, any> = {
         ...(editingBranch._rawAttributes || {}),
         hasCurrencyChest: Boolean(editingBranch.hasCurrencyChest),
         hasLocker: Boolean(editingBranch.hasLockers),
@@ -212,6 +250,18 @@ export function AdminAuditView() {
         hasAtm: Boolean(editingBranch.hasOnSiteAtm),
         hasOnSiteAtm: Boolean(editingBranch.hasOnSiteAtm),
       };
+      const optAttrPairs: Array<[string, string | undefined]> = [
+        ['ifsc', editingBranch.ifsc],
+        ['micr', editingBranch.micr],
+        ['licenceNumber', editingBranch.licenceNumber],
+        ['licenceDate', editingBranch.licenceDate],
+        ['gstin', editingBranch.gstin],
+      ];
+      for (const [k, raw] of optAttrPairs) {
+        const trimmed = (raw || '').trim();
+        if (trimmed) nextAttributes[k] = trimmed;
+        else delete nextAttributes[k];
+      }
       const payload = {
         code: editingBranch.code.trim().toUpperCase(),
         name: editingBranch.name.trim(),
@@ -462,14 +512,20 @@ export function AdminAuditView() {
                     <th className="py-3 px-4">Timestamp</th>
                     <th className="py-3 px-4">Actor</th>
                     <th className="py-3 px-4">Action & Entity</th>
+                    <th className="py-3 px-4">Details (Person / Seats / Reason)</th>
                     <th className="py-3 px-4">Entry SHA-256 Hash</th>
+                    <th className="py-3 px-4 text-right">View</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {logs.slice(0, 60).map((l) => (
-                    <tr key={l.id}>
+                    <tr
+                      key={l.id}
+                      onClick={() => setSelectedAuditLog(l)}
+                      className="hover:bg-slate-50/80 cursor-pointer"
+                    >
                       <td className="py-2.5 px-4 mono-code text-slate-600">{l.id}</td>
-                      <td className="py-2.5 px-4 text-slate-600">
+                      <td className="py-2.5 px-4 text-slate-600 whitespace-nowrap">
                         {new Date(l.created_at).toLocaleString()}
                       </td>
                       <td className="py-2.5 px-4">
@@ -481,12 +537,27 @@ export function AdminAuditView() {
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 px-4">
+                      <td className="py-2.5 px-4 whitespace-nowrap">
                         <span className="mono-code font-bold text-blue-800">{l.action}</span>{' '}
                         <span className="text-slate-500">{l.entity_type}</span>
                       </td>
-                      <td className="py-2.5 px-4 mono-code text-[11px] text-slate-600">
-                        {l.entry_hash.slice(0, 20)}...
+                      <td className="py-2.5 px-4 text-slate-700 max-w-md">
+                        <div className="line-clamp-2 leading-snug">{formatAuditDetails(l)}</div>
+                      </td>
+                      <td className="py-2.5 px-4 mono-code text-[11px] text-slate-600 whitespace-nowrap">
+                        {l.entry_hash.slice(0, 18)}...
+                      </td>
+                      <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedAuditLog(l);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-blue-50 text-blue-800 font-bold text-[11px]"
+                        >
+                          <Eye className="w-3 h-3" /> Details
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -494,6 +565,66 @@ export function AdminAuditView() {
               </table>
             </div>
           </div>
+
+          {selectedAuditLog && (
+            <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xl w-full p-5 space-y-4 text-xs">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                  <div>
+                    <div className="mono-code text-[11px] font-bold text-blue-800">
+                      Audit Entry #{selectedAuditLog.id} • {selectedAuditLog.action}
+                    </div>
+                    <div className="text-sm font-extrabold text-slate-900 mt-0.5">
+                      {new Date(selectedAuditLog.created_at).toLocaleString()}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAuditLog(null)}
+                    className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600"
+                    aria-label="Close audit detail"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-3 bg-slate-50 rounded-xl p-3 border border-slate-200">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-500">Actor</div>
+                    <div className="font-bold text-slate-900 mt-0.5">
+                      {selectedAuditLog.actor_name || 'SYSTEM'} ({selectedAuditLog.actor_code || 'JOB'})
+                    </div>
+                    <div className="text-slate-600">{selectedAuditLog.actor_role || '—'}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-500">Seat & Branch Scope</div>
+                    <div className="mono-code font-bold text-blue-800 mt-0.5">
+                      {selectedAuditLog.actor_seat_code || 'No Seat'}
+                    </div>
+                    <div className="text-slate-600">
+                      {selectedAuditLog.branch_code ? `Branch: ${selectedAuditLog.branch_code}` : 'Bank / Region Level'}
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold uppercase text-slate-500 mb-1">Summary</div>
+                  <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 font-semibold text-slate-800">
+                    {formatAuditDetails(selectedAuditLog)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold uppercase text-slate-500 mb-1">Immutable Payload</div>
+                  <pre className="p-3 rounded-xl bg-slate-900 text-slate-100 text-[11px] overflow-x-auto max-h-48">
+                    {JSON.stringify(selectedAuditLog.payload || {}, null, 2)}
+                  </pre>
+                </div>
+                <div className="text-[11px] mono-code text-slate-600 space-y-1 bg-slate-50 p-3 rounded-xl border border-slate-200 break-all">
+                  <div><strong>Entity:</strong> {selectedAuditLog.entity_type} / {selectedAuditLog.entity_id || '—'}</div>
+                  <div><strong>Prev Hash:</strong> {selectedAuditLog.prev_hash || 'GENESIS'}</div>
+                  <div><strong>Entry Hash:</strong> {selectedAuditLog.entry_hash}</div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -733,6 +864,11 @@ export function AdminAuditView() {
                       hasCurrencyChest: false,
                       hasLockers: false,
                       hasOnSiteAtm: true,
+                      ifsc: '',
+                      micr: '',
+                      licenceNumber: '',
+                      licenceDate: '',
+                      gstin: '',
                       isActive: true,
                       _rawAttributes: {},
                     })
@@ -954,6 +1090,51 @@ export function AdminAuditView() {
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white"
                   />
                 </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">IFSC Code</label>
+                  <input
+                    value={editingBranch.ifsc || ''}
+                    onChange={(e) => setEditingBranch({ ...editingBranch, ifsc: e.target.value.toUpperCase() })}
+                    placeholder="DTRK0007101"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white uppercase"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">MICR Code</label>
+                  <input
+                    value={editingBranch.micr || ''}
+                    onChange={(e) => setEditingBranch({ ...editingBranch, micr: e.target.value })}
+                    placeholder="462099101"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Banking Licence No.</label>
+                  <input
+                    value={editingBranch.licenceNumber || ''}
+                    onChange={(e) => setEditingBranch({ ...editingBranch, licenceNumber: e.target.value })}
+                    placeholder="RBI-LIC-..."
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Licence Issue Date</label>
+                  <input
+                    type="date"
+                    value={editingBranch.licenceDate || ''}
+                    onChange={(e) => setEditingBranch({ ...editingBranch, licenceDate: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Bank GSTIN</label>
+                  <input
+                    value={editingBranch.gstin || ''}
+                    onChange={(e) => setEditingBranch({ ...editingBranch, gstin: e.target.value.toUpperCase() })}
+                    placeholder="23AABCD..."
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white uppercase"
+                  />
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-5 pt-1 text-xs font-semibold text-slate-800">
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
@@ -1164,6 +1345,11 @@ export function AdminAuditView() {
                               hasCurrencyChest: Boolean(b.attributes?.hasCurrencyChest),
                               hasLockers: Boolean(b.attributes?.hasLockers ?? b.attributes?.hasLocker),
                               hasOnSiteAtm: Boolean(b.attributes?.hasOnSiteAtm ?? b.attributes?.hasAtm),
+                              ifsc: b.attributes?.ifsc || '',
+                              micr: b.attributes?.micr || '',
+                              licenceNumber: b.attributes?.licenceNumber || '',
+                              licenceDate: b.attributes?.licenceDate || '',
+                              gstin: b.attributes?.gstin || '',
                               isActive: b.is_active !== false,
                               _rawAttributes: b.attributes || {},
                             })

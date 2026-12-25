@@ -74,6 +74,9 @@ export function SeatsManagementPanel() {
 
   const canProvisionAll = ['SYSTEM_ADMIN', 'HO_SUPERVISOR', 'SUPER_ADMIN'].includes(activeRole);
   const canTransfer = ['SYSTEM_ADMIN', 'HO_SUPERVISOR', 'RO_CHECKER', 'SUPER_ADMIN'].includes(activeRole);
+  const canManageSeatRow = (seat: any) =>
+    canProvisionAll ||
+    (activeRole === 'RO_CHECKER' && seat?.role === 'BRANCH_USER' && seat?.scope_type === 'BRANCH');
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -274,6 +277,12 @@ export function SeatsManagementPanel() {
         </div>
       )}
 
+      {activeRole === 'RO_CHECKER' && (
+        <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs font-semibold">
+          RO Regional Scope: Transfer & Vacate actions are limited strictly to Branch Officer (`BRANCH_USER`) seats within your region. RO & Auditor seats remain read-only.
+        </div>
+      )}
+
       {/* KPIs + Vacancy Alert Banner */}
       {stats && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -452,7 +461,7 @@ export function SeatsManagementPanel() {
                       >
                         <History className="w-3 h-3" /> History
                       </button>
-                      {canTransfer && s.active_holding_id && (
+                      {canTransfer && canManageSeatRow(s) && s.active_holding_id && (
                         <button
                           type="button"
                           onClick={() => handleVacateSeat(s)}
@@ -566,7 +575,14 @@ export function SeatsManagementPanel() {
                   className="w-full px-3 py-2 rounded-xl border border-slate-200"
                 >
                   <option value="">-- Choose Person --</option>
-                  {persons.map((p) => (
+                  {(activeRole === 'RO_CHECKER'
+                    ? persons.filter(
+                        (p) =>
+                          (p.active_seats || []).length === 0 ||
+                          (p.active_seats || []).some((as: any) => as.role === 'BRANCH_USER')
+                      )
+                    : persons
+                  ).map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.full_name} ({p.employee_code}) — {(p.active_seats || [])[0]?.seatCode || 'UNSEATED'}
                     </option>
@@ -582,7 +598,7 @@ export function SeatsManagementPanel() {
                   className="w-full px-3 py-2 rounded-xl border border-slate-200"
                 >
                   <option value="">-- Choose Target Seat --</option>
-                  {seats.map((s) => (
+                  {seats.filter(canManageSeatRow).map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.seat_code} ({s.role}) {s.holder_name ? `[Occupied by ${s.holder_name}]` : '[VACANT]'}
                     </option>

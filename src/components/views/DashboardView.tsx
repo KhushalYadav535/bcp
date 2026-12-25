@@ -188,6 +188,10 @@ export function DashboardView({ onNavigate }: { onNavigate: (tab: NavTab) => voi
                 <div className="text-xl font-extrabold text-amber-950 mt-0.5">
                   {summary?.action_branch ?? 0}
                 </div>
+                <div className="text-[10px] font-semibold text-amber-900/90 mt-0.5">
+                  {lang === 'hi' ? 'वापस' : 'Returned'}: {summary?.returned_to_branch ?? 0} •{' '}
+                  {lang === 'hi' ? 'बाकी' : 'Not Captured'}: {summary?.not_captured ?? 0}
+                </div>
               </button>
               <button
                 type="button"
